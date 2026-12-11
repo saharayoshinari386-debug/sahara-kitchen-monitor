@@ -1,35 +1,167 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sahara QR Order</title>
-  <style>
-    body {
-      font-family: sans-serif;
-      background: #fff8ed;
-      text-align: center;
-      padding: 30px 15px;
-    }
-    h1 {
-      color: #9b351c;
-    }
-    .menu {
-      background: white;
-      padding: 20px;
-      margin: 15px auto;
-      border-radius: 12px;
-      max-width: 400px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sahara QR Order</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body {
+  font-family: sans-serif;
+  background: #fff8ed;
+  margin: 0;
+  padding: 16px;
+  color: #333;
+}
+header {
+  text-align: center;
+  color: #9b351c;
+  padding: 15px;
+}
+h1 { margin-bottom: 5px; }
+#status { text-align:center; padding:12px; }
+#categories {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:center;
+  margin:15px 0;
+}
+button {
+  border:0;
+  border-radius:20px;
+  padding:10px 15px;
+  background:#9b351c;
+  color:white;
+  font-size:15px;
+}
+button.active { background:#333; }
+#menu {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+  gap:12px;
+}
+.item {
+  background:white;
+  border-radius:12px;
+  padding:10px;
+  box-shadow:0 2px 6px #ddd;
+}
+.item img {
+  width:100%;
+  height:125px;
+  object-fit:cover;
+  border-radius:8px;
+}
+.item h3 { font-size:16px; }
+.price { color:#9b351c; font-weight:bold; }
+</style>
 </head>
 <body>
+
+<header>
   <h1>Indian Restaurant Sahara</h1>
   <h2>QR Order</h2>
-  <div class="menu">
-    <h3>ようこそ！</h3>
-    <p>サハラ泉店へようこそ。</p>
-    <p>テーブル番号を確認してご注文ください。</p>
-  </div>
+  <p>サハラ泉店へようこそ！</p>
+  <p id="table">テーブル番号を確認してください</p>
+</header>
+
+<div id="status">メニューを読み込み中...</div>
+<div id="categories"></div>
+<div id="menu"></div>
+
+<script>
+const SUPABASE_URL = "https://pzvkgqpsvdmvdbxeiihp.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vXv8Zm-uWx8W1jceNKUDA_6rg0MxcY";
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let allItems = [];
+
+const tableNo = new URLSearchParams(location.search).get("table");
+if (tableNo) {
+  document.getElementById("table").textContent =
+    "テーブル番号：" + tableNo;
+}
+
+async function loadMenu() {
+  const { data, error } = await db
+    .from("menu_items")
+    .select("*")
+    .eq("available", true)
+    .order("name");
+
+  if (error) {
+    document.getElementById("status").textContent =
+      "メニューを読み込めません：" + error.message;
+    return;
+  }
+
+  allItems = data || [];
+  document.getElementById("status").textContent =
+    allItems.length + " 件のメニュー";
+
+  showCategories();
+  showMenu("すべて");
+}
+
+function showCategories() {
+  const categories = [...new Set(
+    allItems.map(item => item.category).filter(Boolean)
+  )];
+
+  const area = document.getElementById("categories");
+  area.innerHTML = "";
+
+  ["すべて", ...categories].forEach(category => {
+    const btn = document.createElement("button");
+    btn.textContent = category;
+    btn.onclick = () => {
+      document.querySelectorAll("#categories button")
+        .forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      showMenu(category);
+    };
+    if (category === "すべて") btn.classList.add("active");
+    area.appendChild(btn);
+  });
+}
+
+function showMenu(category) {
+  const area = document.getElementById("menu");
+  area.innerHTML = "";
+
+  const items = category === "すべて"
+    ? allItems
+    : allItems.filter(item => item.category === category);
+
+  items.forEach(item => {
+    const card = document.createElement("div");
+    card.className = "item";
+
+    if (item.image_url) {
+      const img = document.createElement("img");
+      img.src = item.image_url;
+      img.alt = item.name || "";
+      card.appendChild(img);
+    }
+
+    const name = document.createElement("h3");
+    name.textContent = item.name || "";
+    card.appendChild(name);
+
+    const price = document.createElement("p");
+    price.className = "price";
+    price.textContent = "¥" + Number(item.price || 0).toLocaleString("ja-JP");
+    card.appendChild(price);
+
+    area.appendChild(card);
+  });
+}
+
+loadMenu();
+</script>
 </body>
 </html>
+
