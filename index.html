@@ -1,1 +1,139 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sahara QR Order</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#fff8ef;color:#29201a}
+header{background:#8b1e16;color:white;text-align:center;padding:22px}
+h1{margin:0}
+main{padding:15px}
+#categories{display:flex;gap:8px;overflow:auto;margin-bottom:15px}
+.cat{padding:10px 15px;border:0;border-radius:20px;background:#eee;white-space:nowrap}
+.cat.active{background:#8b1e16;color:white}
+#menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.item{background:white;border-radius:12px;overflow:hidden;box-shadow:0 2px 7px #ddd}
+.item img{width:100%;height:125px;object-fit:cover}
+.info{padding:10px}
+.price{font-weight:bold;color:#a52218}
+.add{background:#8b1e16;color:white;border:0;padding:9px;width:100%;border-radius:7px}
+#cart{background:white;padding:15px;margin-top:20px;border-radius:12px}
+#status{text-align:center;padding:15px;color:#555}
+</style>
+</head>
+<body>
+<header>
+<h1>🇮🇳 SAHARA</h1>
+<p>Indian Restaurant QR Order</p>
+</header>
+<main>
+<h3>メニューを選択してください</h3>
+<div id="categories"></div>
+<div id="status">メニューを読み込み中...</div>
+<div id="menu"></div>
+<div id="cart">
+<h3>🛒 カート</h3>
+<div id="cartitems">まだ商品がありません</div>
+<h3 id="total">合計 ¥0</h3>
+</div>
+</main>
+<script>
+const SUPABASE_URL = "https://pzvkgqpsvdmvdbxeiihp.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let products = [];
+let selectedCategory = "すべて";
+let cart = [];
+
+function safe(value){
+ return String(value ?? "").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+async function loadMenu(){
+ const status=document.getElementById("status");
+ try{
+  const {data,error}=await db.from("menu_items")
+   .select("*").eq("available",true);
+  if(error) throw error;
+  products=data||[];
+  status.textContent=products.length
+   ? "" : "メニューがありません";
+  renderCategories();
+  renderMenu();
+ }catch(e){
+  status.textContent="読み込みエラー: "+e.message;
+ }
+}
+
+function renderCategories(){
+ const cats=["すべて",...new Set(
+  products.map(p=>p.category).filter(Boolean)
+ )];
+ document.getElementById("categories").innerHTML=cats.map(c=>
+  `<button class="cat ${c===selectedCategory?"active":""}"
+   onclick="chooseCategory('${safe(c)}')">${safe(c)}</button>`
+ ).join("");
+}
+
+function chooseCategory(c){
+ selectedCategory=c;
+ renderCategories();
+ renderMenu();
+}
+
+function renderMenu(){
+ const list=selectedCategory==="すべて"
+  ? products : products.filter(p=>p.category===selectedCategory);
+
+ document.getElementById("menu").innerHTML=list.map(p=>`
+ <div class="item">
+ ${p.image_url?`<img src="${safe(p.image_url)}" alt="${safe(p.name)}">`:""}
+ <div class="info">
+ <strong>${safe(p.name)}</strong>
+ <p class="price">¥${Number(p.price).toLocaleString("ja-JP")}</p>
+ <button class="add" onclick="addCart('${safe(p.id)}')">＋ 追加</button>
+ </div></div>`).join("");
+}
+
+function addCart(id){
+ const p=products.find(x=>String(x.id)===id);
+ if(!p)return;
+ const old=cart.find(x=>String(x.id)===id);
+ if(old)old.qty++;
+ else cart.push({...p,qty:1});
+ renderCart();
+}
+
+function changeQty(id,amount){
+ const item=cart.find(x=>String(x.id)===id);
+ if(!item)return;
+ item.qty+=amount;
+ cart=cart.filter(x=>x.qty>0);
+ renderCart();
+}
+
+function renderCart(){
+ let total=0;
+ document.getElementById("cartitems").innerHTML=
+ cart.length?cart.map(p=>{
+  total+=Number(p.price)*p.qty;
+  return `<p>${safe(p.name)} × ${p.qty}
+  <button onclick="changeQty('${safe(p.id)}',-1)">－</button>
+  <button onclick="changeQty('${safe(p.id)}',1)">＋</button>
+  </p>`;
+ }).join(""):"まだ商品がありません";
+ document.getElementById("total").textContent=
+ "合計 ¥"+total.toLocaleString("ja-JP");
+}
+
+loadMenu();
+</script>
+</body>
+</html>
