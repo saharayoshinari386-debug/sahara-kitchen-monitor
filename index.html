@@ -125,7 +125,7 @@ function renderCart(){
  cart.length?cart.map(p=>{
   total+=Number(p.price)*p.qty;
   return `<p>${safe(p.name)} × ${p.qty}
-  <button onclick="changeQty('${safe(p.id)}',-1)">－</button>
+  <buttonk onclick="changeQty('${safe(p.id)}',-1)">－</button>
   <button onclick="changeQty('${safe(p.id)}',1)">＋</button>
   </p>`;
  }).join(""):"まだ商品がありません";
