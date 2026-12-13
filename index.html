@@ -69,8 +69,58 @@ function safe(value){
  return String(value ?? "").replace(/[&<>"']/g,c=>({
  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
-}
+}async function submitOrder(){
+ if(cart.length===0){
+  alert("商品を選択してください");
+  return;
+ }
 
+ const tableNumber=document.getElementById("tableNumber").value;
+ if(!tableNumber){
+  alert("テーブル番号を選択してください");
+  return;
+ }
+
+ const total=cart.reduce((sum,p)=>sum+Number(p.price)*p.qty,0);
+
+ const {data:order,error}=await db.from("orders")
+  .insert({
+   table_number:Number(tableNumber),
+   total_amount:total,
+   status:"pending"
+  })
+  .select("id")
+  .single();
+
+ if(error){
+  alert("注文エラー: "+error.message);
+  return;
+ }
+
+ const items=cart.map(p=>({
+  order_id:order.id,
+  menu_item_id:Number(p.id),
+  item_name:p.name,
+  quantity:p.qty,
+  unit_price:Number(p.price),
+  subtotal:Number(p.price)*p.qty,
+  notes:p.spicyLevel
+   ? "辛さ: "+p.spicyLevel
+   : null
+ }));
+
+ const {error:itemError}=await db.from("order_items").insert(items);
+
+ if(itemError){
+  alert("注文商品エラー: "+itemError.message);
+  return;
+ }
+
+ alert("ご注文ありがとうございます！");
+ cart=[];
+ renderCart();
+}
+loadMenu();
 async function loadMenu(){
  const status=document.getElementById("status");
  try{
@@ -112,7 +162,17 @@ function renderMenu(){
  ${p.image_url?`<img src="${safe(p.image_url)}" alt="${safe(p.name)}">`:""}
  <div class="info">
  <strong>${safe(p.name)}</strong>
- <p class="price">¥${Number(p.price).toLocaleString("ja-JP")}</p>
+ <p class="price">¥${Number(p.price).toLocaleString("ja-JP")}</p>${isSpicyItem(p)?`
+<p>辛さをお選びください。</p>
+<select id="spicy-${safe(p.id)}" style="width:100%;padding:9px;margin-bottom:10px">
+<option value="">辛さを選択</option>
+<option value="1">🌶️ 甘い</option>
+<option value="2">🌶️🌶️ やや甘い</option>
+<option value="3">🌶️🌶️🌶️ 普通</option>
+<option value="4">🌶️🌶️🌶️🌶️ やや辛い</option>
+<option value="5">🌶️🌶️🌶️🌶️🌶️ 辛い</option>
+</select>
+`:""}
  <button class="add" onclick="addCart('${safe(p.id)}')">＋ 追加</button>
  </div></div>`).join("");
 }
@@ -120,9 +180,25 @@ function renderMenu(){
 function addCart(id){
  const p=products.find(x=>String(x.id)===id);
  if(!p)return;
- const old=cart.find(x=>String(x.id)===id);
+
+ let spicyLevel=null;
+
+ if(isSpicyItem(p)){
+  spicyLevel=document.getElementById("spicy-"+p.id).value;
+
+  if(!spicyLevel){
+   alert("辛さをお選びください。");
+   return;
+  }
+ }
+
+ const old=cart.find(x=>
+  String(x.id)===id && x.spicyLevel===spicyLevel
+ );
+
  if(old)old.qty++;
- else cart.push({...p,qty:1});
+ else cart.push({...p,qty:1,spicyLevel:spicyLevel});
+
  renderCart();
 }
 
@@ -140,7 +216,7 @@ function renderCart(){
  cart.length?cart.map(p=>{
   total+=Number(p.price)*p.qty;
   return `<p>${safe(p.name)} × ${p.qty}
-  <buttonk onclick="changeQty('${safe(p.id)}',-1)">－</button>
+  <button onclick="changeQty('${safe(p.id)}',-1)">－</button>
   <button onclick="changeQty('${safe(p.id)}',1)">＋</button>
   </p>`;
  }).join(""):"まだ商品がありません";
@@ -171,11 +247,7 @@ async function submitOrder(){
   .single();
 
  if(error){
-  alert("注文エラー: "+error.message);
-  return;
- }
-
- const items=cart.map(p=>({
+  alert("注文エラー: "+error.messageitems=cart.map(p=>({
   order_id:order.id,
   menu_item_id:Number(p.id),
   item_name:p.name,
