@@ -30,14 +30,29 @@ main{padding:15px}
 <p>Indian Restaurant QR Order</p>
 </header>
 <main>
-<h3>メニューを選択してください</h3>
+<h3>メニューを選択してください</h3><p>テーブル番号を選択してください</p>
+<select id="tableNumber">
+<option value="">テーブルを選択</option>
+<option value="1">テーブル 1</option>
+<option value="2">テーブル 2</option>
+<option value="3">テーブル 3</option>
+<option value="4">テーブル 4</option>
+<option value="5">テーブル 5</option>
+<option value="6">テーブル 6</option>
+<option value="7">テーブル 7</option>
+<option value="8">テーブル 8</option>
+<option value="9">テーブル 9</option>
+<option value="10">テーブル 10</option>
+</select>
 <div id="categories"></div>
 <div id="status">メニューを読み込み中...</div>
 <div id="menu"></div>
 <div id="cart">
 <h3>🛒 カート</h3>
 <div id="cartitems">まだ商品がありません</div>
-<h3 id="total">合計 ¥0</h3>
+<h3 id="total">合計 ¥0</h3><button onclick="submitOrder()" class="add">
+注文を送信する
+</button>
 </div>
 </main>
 <script>
@@ -132,7 +147,54 @@ function renderCart(){
  document.getElementById("total").textContent=
  "合計 ¥"+total.toLocaleString("ja-JP");
 }
+async function submitOrder(){
+ if(cart.length===0){
+  alert("商品を選択してください");
+  return;
+ }
 
+ const tableNumber=document.getElementById("tableNumber").value;
+ if(!tableNumber){
+  alert("テーブル番号を選択してください");
+  return;
+ }
+
+ const total=cart.reduce((sum,p)=>sum+Number(p.price)*p.qty,0);
+
+ const {data:order,error}=await db.from("orders")
+  .insert({
+   table_number:Number(tableNumber),
+   total_amount:total,
+   status:"pending"
+  })
+  .select("id")
+  .single();
+
+ if(error){
+  alert("注文エラー: "+error.message);
+  return;
+ }
+
+ const items=cart.map(p=>({
+  order_id:order.id,
+  menu_item_id:Number(p.id),
+  item_name:p.name,
+  quantity:p.qty,
+  unit_price:Number(p.price),
+  subtotal:Number(p.price)*p.qty
+ }));
+
+ const {error:itemError}=await db.from("order_items").insert(items);
+
+ if(itemError){
+  alert("注文商品エラー: "+itemError.message);
+  return;
+ }
+
+ alert("ご注文ありがとうございます！");
+ cart=[];
+ renderCart();
+}
 loadMenu();
 </script>
 </body>
