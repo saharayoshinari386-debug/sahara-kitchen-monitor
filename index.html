@@ -136,6 +136,10 @@ async function loadMenu(){
   status.textContent="読み込みエラー: "+e.message;
  }
 }
+function isSpicyItem(p){
+ return ["curry","カレー","ナンカレーセット"].includes(p.category);
+}
+
 
 function renderCategories(){
  const cats=["すべて",...new Set(
