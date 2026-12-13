@@ -157,6 +157,10 @@ function chooseCategory(c){
  renderMenu();
 }
 
+function isSpicyItem(p){
+ return ["curry","カレー","ナンカレーセット"].includes(p.category);
+}
+
 function renderMenu(){
  const list=selectedCategory==="すべて"
   ? products : products.filter(p=>p.category===selectedCategory);
