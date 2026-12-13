@@ -90,9 +90,74 @@ function safe(value){
  }[c]));
 }
 
+/* Category names normalization */
+function normalizeCategory(value){
+ return String(value||"")
+  .trim()
+  .toLowerCase()
+  .replace(/\s/g,"")
+  .replace(/＆/g,"&");
+}
+
+/* Match old category names to the five new categories */
+function categoryForProduct(value){
+ const c=normalizeCategory(value);
+
+ if([
+  "カレーセットメニュー",
+  "カレー",
+  "curry",
+  "ナンカレーセット"
+ ].map(normalizeCategory).includes(c)){
+  return "カレーセットメニュー";
+ }
+
+ if([
+  "スペシャルセットメニュー",
+  "スぺシャルセットメニュー",
+  "specialsetmenu",
+  "specialmenu"
+ ].map(normalizeCategory).includes(c)){
+  return "スペシャルセットメニュー";
+ }
+
+ if([
+  "ナン＆ライス",
+  "ナン&ライス",
+  "ナン",
+  "ライス",
+  "naan&rice"
+ ].map(normalizeCategory).includes(c)){
+  return "ナン＆ライス";
+ }
+
+ if([
+  "サイドメニュー",
+  "sidemenu"
+ ].map(normalizeCategory).includes(c)){
+  return "サイドメニュー";
+ }
+
+ if([
+  "ドリンク",
+  "dドリンク",
+  "drink",
+  "drinks"
+ ].map(normalizeCategory).includes(c)){
+  return "ドリンク";
+ }
+
+ return null;
+}
+
 function isSpicyItem(p){
- return ["curry","カレー","ナンカレーセット"]
- .includes(p.category);
+ return [
+  "カレーセットメニュー",
+  "カレー",
+  "curry",
+  "ナンカレーセット"
+ ].map(normalizeCategory)
+  .includes(normalizeCategory(p.category));
 }
 
 async function loadMenu(){
@@ -120,10 +185,15 @@ async function loadMenu(){
  }
 }
 
+/* Show only five categories */
 function renderCategories(){
- const cats=["すべて",...new Set(
-  products.map(p=>p.category).filter(Boolean)
- )];
+ const cats=[
+  "カレーセットメニュー",
+  "スペシャルセットメニュー",
+  "ナン＆ライス",
+  "サイドメニュー",
+  "ドリンク"
+ ];
 
  document.getElementById("categories").innerHTML=
  cats.map(c=>`
@@ -140,17 +210,20 @@ function chooseCategory(c){
  renderMenu();
 }
 
+/* Filter products using normalized category names */
 function renderMenu(){
  const list=selectedCategory==="すべて"
- ? products
- : products.filter(p=>p.category===selectedCategory);
+  ? products
+  : products.filter(p=>
+     categoryForProduct(p.category)===selectedCategory
+    );
 
  document.getElementById("menu").innerHTML=
  list.map(p=>`
  <div class="item">
  ${p.image_url
- ? `<img src="${safe(p.image_url)}" alt="${safe(p.name)}">`
- : ""}
+  ? `<img src="${safe(p.image_url)}" alt="${safe(p.name)}">`
+  : ""}
  <div class="info">
  <strong>${safe(p.name)}</strong>
  <p class="price">¥${Number(p.price).toLocaleString("ja-JP")}</p>
@@ -194,7 +267,7 @@ function addCart(id){
  }
 
  const old=cart.find(x=>
- String(x.id)===id && x.spicyLevel===spicyLevel
+  String(x.id)===id && x.spicyLevel===spicyLevel
  );
 
  if(old){
@@ -208,7 +281,7 @@ function addCart(id){
 
 function changeQty(id,amount,spicyLevel){
  const item=cart.find(x=>
- String(x.id)===id && x.spicyLevel===spicyLevel
+  String(x.id)===id && x.spicyLevel===spicyLevel
  );
 
  if(!item)return;
