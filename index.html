@@ -223,6 +223,7 @@ function renderCart(){
  document.getElementById("total").textContent=
  "合計 ¥"+total.toLocaleString("ja-JP");
 }
+
 async function submitOrder(){
  if(cart.length===0){
   alert("商品を選択してください");
@@ -247,13 +248,18 @@ async function submitOrder(){
   .single();
 
  if(error){
-  alert("注文エラー: "+error.messageitems=cart.map(p=>({
+  alert("注文エラー: "+error.message);
+  return;
+ }
+
+ const items=cart.map(p=>({
   order_id:order.id,
   menu_item_id:Number(p.id),
   item_name:p.name,
   quantity:p.qty,
   unit_price:Number(p.price),
-  subtotal:Number(p.price)*p.qty
+  subtotal:Number(p.price)*p.qty,
+  notes:p.spicyLevel ? "辛さ: "+p.spicyLevel : null
  }));
 
  const {error:itemError}=await db.from("order_items").insert(items);
@@ -267,6 +273,7 @@ async function submitOrder(){
  cart=[];
  renderCart();
 }
+
 loadMenu();
 </script>
 </body>
