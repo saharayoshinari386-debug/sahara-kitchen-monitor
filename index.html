@@ -50,6 +50,7 @@ button:disabled{opacity:.5}
 <button id="submitButton" class="add" onclick="submitOrder()">注文を送信する</button>
 </div>
 </main>
+
 <script>
 const SUPABASE_URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
 const SUPABASE_KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
@@ -88,6 +89,10 @@ function norm(v){
 return String(v??"").trim().toLowerCase()
 .replace(/[\s\u3000]/g,"")
 .replace(/＆/g,"&");
+}
+
+function idKey(v){
+return String(v??"").trim();
 }
 
 function categoryForProduct(v){
@@ -129,7 +134,7 @@ return 1;
 }
 
 function optionsFor(p){
-return optionMap[String(Number(p.id))]||optionMap[String(p.id)]||[];
+return optionMap[idKey(p.id)]||[];
 }
 
 function groupOptions(p){
@@ -230,14 +235,14 @@ document.getElementById("menu").innerHTML=
 }
 
 function addCart(id){
-const p=products.find(x=>String(x.id)===String(id));
+const p=products.find(x=>idKey(x.id)===idKey(id));
 if(!p)return;
 
 const selected=[];
 let extra=0;
 
 const selectors=[...document.querySelectorAll(".product-option")]
-.filter(s=>s.dataset.product===String(id));
+.filter(s=>idKey(s.dataset.product)===idKey(id));
 
 for(const s of selectors){
 if(!s.value){
@@ -245,7 +250,7 @@ alert("すべてのセットオプションを選択してください。");
 return;
 }
 
-const o=optionsFor(p).find(x=>String(x.id)===String(s.value));
+const o=optionsFor(p).find(x=>idKey(x.id)===idKey(s.value));
 
 if(!o){
 alert("選択したオプションを確認できません。");
@@ -262,7 +267,7 @@ extra+=Number(o.extra_price)||0;
 }
 
 const spicy=[...document.querySelectorAll(".spicy-option")]
-.find(s=>s.dataset.product===String(id));
+.find(s=>idKey(s.dataset.product)===idKey(id));
 
 let spicyLevel=null;
 
@@ -277,7 +282,7 @@ spicyLevel=spicy.value;
 const signature=JSON.stringify({selected,spicyLevel});
 
 const old=cart.find(x=>
-String(x.id)===String(id)&&x.signature===signature
+idKey(x.id)===idKey(id)&&x.signature===signature
 );
 
 if(old){
@@ -356,18 +361,22 @@ if(optionResult.error){
 throw new Error("オプション読み込みエラー: "+optionResult.error.message);
 }
 
-optionRows=(optionResult.data||[])
-.filter(o=>o.available!==false);
+optionRows=optionResult.data||[];
 
 optionMap={};
 
 optionRows.forEach(o=>{
-const key=String(Number(o.menu_item_id));
+const key=idKey(o.menu_item_id);
+if(!key)return;
+
 if(!optionMap[key])optionMap[key]=[];
 optionMap[key].push(o);
 });
 
-status.textContent=products.length?"":"メニューがありません";
+const matched=products.filter(p=>optionsFor(p).length>0).length;
+
+status.textContent=
+`メニュー ${products.length}件 / オプション ${optionRows.length}件 / オプション登録済みメニュー ${matched}件`;
 
 renderCategories();
 renderMenu();
