@@ -5,301 +5,140 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sahara Kitchen Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f5f1eb;color:#29231f;font-family:Arial,sans-serif}
-header{background:#7d211b;color:white;padding:16px}
-header h1{margin:0;font-size:21px}
-main{max-width:1000px;margin:auto;padding:16px}
-.panel,.order,.empty{background:white;border-radius:12px;padding:18px;margin:15px 0}
-.panel{max-width:440px;margin:25px auto}
-input{width:100%;padding:13px;margin:8px 0 15px;border:1px solid #ccc;border-radius:8px;font-size:16px}
-button{border:0;border-radius:9px;padding:12px 16px;font-size:16px;font-weight:bold}
-.primary{background:#7d211b;color:white;width:100%}
-.tab{background:#e8dfd6;margin:4px}
-.tab.active{background:#7d211b;color:white}
-.message{background:#fff1e8;color:#7d211b;padding:12px;margin:12px 0;white-space:pre-wrap}
-.hidden{display:none!important}
-.order{border-left:6px solid #d18b36}
-.order.done{border-left-color:#65956b}
-.tableNo{font-size:23px;font-weight:bold;color:#7d211b}
-.time,.itemmeta{font-size:14px;color:#655b53;margin-top:5px;white-space:pre-wrap}
-.item{padding:10px 0;border-bottom:1px dashed #ddd}
-.itemname{font-size:17px;font-weight:bold}
-.total{text-align:right;font-weight:bold;margin-top:12px}
-.complete{background:#27723a;color:white;width:100%;margin-top:12px}
-.empty{text-align:center;color:#74695f}
-#lastUpdated{font-size:12px}
-@media(min-width:700px){#orders{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+body{font-family:Arial,sans-serif;background:#171717;color:white;margin:0;padding:15px}
+h2{text-align:center;color:#ffc107}
+#orders{max-width:850px;margin:auto}
+.order{background:#292929;border:2px solid #555;border-radius:12px;padding:15px;margin:12px 0}
+.head{display:flex;justify-content:space-between;gap:10px;font-size:21px;font-weight:bold}
+.item{border-top:1px solid #666;padding:12px 0;font-size:19px}
+button{padding:13px;border:0;border-radius:7px;font-size:16px;margin-top:10px;background:#4caf50;color:white;font-weight:bold}
+small{color:#ccc}
+.error{color:#ff7777}
 </style>
 </head>
 <body>
-
-<header>
-<h1>🍛 Sahara Kitchen Monitor</h1>
-<div>Kitchen Order Management</div>
-</header>
-
-<main>
-<section id="loginPanel" class="panel">
-<h2>Staff Login</h2>
-<label>Email Address</label>
-<input id="email" type="email" placeholder="Email address">
-<label>Password</label>
-<input id="password" type="password" placeholder="Password">
-<button class="primary" onclick="login()">Login</button>
-<div id="loginMessage" class="message hidden"></div>
-</section>
-
-<section id="monitor" class="hidden">
-<button id="pendingTab" class="tab active" onclick="showTab('pending')">Pending</button>
-<button id="doneTab" class="tab" onclick="showTab('done')">Completed</button>
-<button class="tab" onclick="loadOrders()">Refresh</button>
-<button class="tab" onclick="logout()">Logout</button>
-<div id="lastUpdated"></div>
-<div id="mainMessage" class="message hidden"></div>
-<div id="orders"></div>
-</section>
-</main>
+<h2>SAHARA KITCHEN MONITOR</h2>
+<div id="orders">Loading orders...</div>
 
 <script>
-const SUPABASE_URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
-const SUPABASE_KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+const URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
+const KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+const db=window.supabase.createClient(URL,KEY);
 
-let db=null,loading=null,currentTab="pending",timer=null,busy=false;
-
-function loadSupabase(){
- if(window.supabase?.createClient){
-  if(!db)db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-  return Promise.resolve(db);
- }
- if(loading)return loading;
-
- loading=new Promise((resolve,reject)=>{
-  const urls=[
-   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
-   "https://unpkg.com/@supabase/supabase-js@2"
-  ];
-  let n=0;
-
-  function next(){
-   if(n>=urls.length){
-    reject(Error("Cannot load Supabase library. Please refresh the page."));
-    return;
-   }
-   const s=document.createElement("script");
-   s.src=urls[n++];
-   s.onload=()=>{
-    if(window.supabase?.createClient){
-     db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-     resolve(db);
-    }else{
-     s.remove();
-     next();
-    }
-   };
-   s.onerror=()=>{
-    s.remove();
-    next();
-   };
-   document.head.appendChild(s);
-  }
-  next();
- });
- return loading;
-}
-
-function esc(v){
- return String(v??"").replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
- }[c]));
-}
-
-function yen(v){
- return "¥"+Number(v||0).toLocaleString("ja-JP");
-} 
-
-function msg(id,t){
- const e=document.getElementById(id);
- e.textContent=t;
- e.classList.remove("hidden");
-}
-
-function hide(id){
- document.getElementById(id).classList.add("hidden");
-}
-
-async function login(){
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
-
- if(!email||!password){
-  msg("loginMessage","Please enter your email address and password.");
-  return;
- }
-
- const b=document.querySelector("#loginPanel button");
- b.disabled=true;
- b.textContent="Connecting...";
-
- msg("loginMessage","Connecting to Supabase...");
-
- try{
-  await loadSupabase();
-  b.textContent="Logging in...";
-
-  const {data,error}=await db.auth.signInWithPassword({email,password});
-  if(error)throw error;
-
-  hide("loginMessage");
-  showMonitor();
-
- }catch(e){
-  msg("loginMessage","Login error: "+(e.message||String(e)));
- }finally{
-  b.disabled=false;
-  b.textContent="Login";
- }
-}
-
-function showMonitor(){
- document.getElementById("loginPanel").classList.add("hidden");
- document.getElementById("monitor").classList.remove("hidden");
-
- loadOrders();
-
- if(timer)clearInterval(timer);
- timer=setInterval(loadOrders,10000);
-}
-
-async function logout(){
- if(timer)clearInterval(timer);
- if(db)await db.auth.signOut();
-
- document.getElementById("monitor").classList.add("hidden");
- document.getElementById("loginPanel").classList.remove("hidden");
-}
-
-function showTab(t){
- currentTab=t;
-
- document.getElementById("pendingTab").classList.toggle("active",t==="pending");
- document.getElementById("doneTab").classList.toggle("active",t==="done");
-
- loadOrders();
-}
+let loading=false;
 
 async function loadOrders(){
- if(busy||!db)return;
- busy=true;
+ if(loading)return;
+ loading=true;
+
+ const box=document.getElementById("orders");
 
  try{
-  hide("mainMessage");
-
-  const {data:orders,error}=await db.from("kitchen_orders")
+  const {data:orders,error}=await db
+   .from("kitchen_orders")
    .select("*")
-   .order("created_at",{ascending:false})
-   .limit(100);
+   .order("created_at",{ascending:true});
 
   if(error)throw error;
 
-  const ids=(orders||[]).map(o=>o.id);
-  let items=[];
+  const active=(orders||[]).filter(o=>o.status!=="completed");
 
-  if(ids.length){
-   const r=await db.from("kitchen_order_items")
-    .select("*")
-    .in("order_id",ids);
-
-   if(r.error)throw r.error;
-   items=r.data||[];
+  if(!active.length){
+   box.textContent="No pending orders";
+   return;
   }
 
-  const list=(orders||[]).filter(o=>{
-   const s=String(o.order_status||"").toLowerCase();
-   const done=["completed","complete","done"].includes(s);
-   return currentTab==="done"?done:!done;
+  const ids=active.map(o=>o.id);
+
+  const {data:items,error:itemError}=await db
+   .from("kitchen_order_items")
+   .select("*")
+   .in("order_id",ids);
+
+  if(itemError)throw itemError;
+
+  const menuIds=[...new Set((items||[]).map(i=>i.menu_id))];
+
+  let menus=[];
+
+  if(menuIds.length){
+   const {data,error:menuError}=await db
+    .from("menu_items")
+    .select("id,name")
+    .in("id",menuIds);
+
+   if(menuError)throw menuError;
+   menus=menu||[];
+  }
+
+  const menuMap={};
+  menus.forEach(m=>menuMap[String(m.id)]=m.name);
+
+  box.innerHTML="";
+
+  active.forEach(o=>{
+   const card=document.createElement("div");
+   card.className="order";
+
+   const head=document.createElement("div");
+   head.className="head";
+   head.textContent="TABLE "+o.table_id+"  #"+o.id;
+   card.appendChild(head);
+
+   const status=document.createElement("p");
+   status.textContent="Status: "+o.status;
+   card.appendChild(status);
+
+   (items||[])
+    .filter(i=>String(i.order_id)===String(o.id))
+    .forEach(i=>{
+     const row=document.createElement("div");
+     row.className="item";
+     row.textContent=(menuMap[String(i.menu_id)]||"Menu #"+i.menu_id)
+       +" × "+i.quantity;
+     card.appendChild(row);
+    });
+
+   const btn=document.createElement("button");
+   btn.textContent="COOKING COMPLETE";
+   btn.onclick=async()=>{
+    btn.disabled=true;
+    btn.textContent="Updating...";
+
+    const {error}=await db
+     .from("kitchen_orders")
+     .update({status:"completed"})
+     .eq("id",o.id);
+
+    if(error){
+     alert(error.message);
+     btn.disabled=false;
+     btn.textContent="COOKING COMPLETE";
+    }else{
+     await loadOrders();
+    }
+   };
+
+   card.appendChild(btn);
+   box.appendChild(card);
   });
 
-  const root=document.getElementById("orders");
-
-  if(!list.length){
-   root.innerHTML='<div class="empty">No orders. Waiting for new orders.</div>';
-  }else{
-   root.innerHTML=list.map(o=>{
-    const its=items.filter(i=>String(i.order_id)===String(o.id));
-    const done=currentTab==="done";
-    const date=o.created_at?new Date(o.created_at).toLocaleString("en-US"):"";
-
-    return `<article class="order ${done?"done":""}">
-     <div class="tableNo">Table ${esc(o.table_number)}</div>
-     <div class="time">${esc(date)}</div>
-
-     ${its.map(i=>{
-      let opt=i.options??"";
-      if(typeof opt==="object")opt=JSON.stringify(opt,null,2);
-
-      return `<div class="item">
-       <div class="itemname">${esc(i.item_name||"Item")} × ${esc(i.quantity||1)}</div>
-       ${opt?`<div class="itemmeta">${esc(opt)}</div>`:""}
-       <div>${yen(i.price)}</div>
-      </div>`;
-     }).join("")}
-
-     <div class="total">Total ${yen(o.total_price)}</div>
-     ${done?"":`<button class="complete" onclick="completeOrder('${esc(o.id)}')">Complete Order</button>`}
-    </article>`;
-   }).join("");
-  }
-
-  document.getElementById("lastUpdated").textContent=
-   "Last updated: "+new Date().toLocaleTimeString("en-US");
-
- }catch(e){
-  msg("mainMessage","Order loading error: "+(e.message||String(e)));
+ }catch(error){
+  box.innerHTML="";
+  const msg=document.createElement("p");
+  msg.className="error";
+  msg.textContent="Error: "+error.message;
+  box.appendChild(msg);
  }finally{
-  busy=false;
+  loading=false;
  }
 }
 
-async function completeOrder(id){
- if(!confirm("Mark this order as completed?"))return;
-
- const a=await db.from("kitchen_order_items")
-  .update({item_status:"completed"})
-  .eq("order_id",id);
-
- if(a.error){
-  msg("mainMessage",a.error.message);
-  return;
- }
-
- const b=await db.from("kitchen_orders")
-  .update({order_status:"completed"})
-  .eq("id",id);
-
- if(b.error){
-  msg("mainMessage",b.error.message);
-  return;
- }
-
- loadOrders();
-}
-
-(async()=>{
- try{
-  await loadSupabase();
-
-  const {data,error}=await db.auth.getSession();
-  if(error)throw error;
-
-  if(data.session)showMonitor();
-
- }catch(e){
-  msg("loginMessage","Connection error: "+(e.message||String(e)));
- }
-})();
+loadOrders();
+setInterval(loadOrders,5000);
 </script>
-
 </body>
 </html>
