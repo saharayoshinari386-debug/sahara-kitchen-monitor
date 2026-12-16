@@ -1,124 +1,38 @@
-All workflows
-Showing runs from all workflows
-Filter workflow runs
 
-Workflow runs
-24 workflow runs
-Update kitchen.html
-failed:
-Deploy static content to Pages
-#24:
-Commit
-4ee596c
-pushed
-by
-saharayoshinari386-debug
-main
-13 minutes ago
-11s
-Create order.html
-failed:
-Deploy static content to Pages
-#23:
-Commit
-d1be6b8
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 16 at 19:31 GMT+9
-13s
-Update kitchen.html
-completed successfully:
-Deploy static content to Pages
-#22:
-Commit
-294be9d
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 16 at 13:07 GMT+9
-19s
-Update index.html
-completed successfully:
-Deploy static content to Pages
-#21:
-Commit
-8ba6c46
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 16 at 12:58 GMT+9
-21s
-Update kitchen.html
-completed successfully:
-Deploy static content to Pages
-#20:
-Commit
-15cdc16
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 14 at 23:05 GMT+9
-18s
-Create kitchen.html
-completed successfully:
-Deploy static content to Pages
-#19:
-Commit
-174ab54
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 14 at 22:55 GMT+9
-18s
-Update index.html
-completed successfully:
-Deploy static content to Pages
-#18:
-Commit
-9b552a5
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 14 at 21:52 GMT+9
-20s
-Update index.html
-completed successfully:
-Deploy static content to Pages
-#17:
-Commit
-1aaf368
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 14 at 19:55 GMT+9
-19s
-Update index.html
-completed successfully:
-Deploy static content to Pages
-#16:
-Commit
-0fa6466
-pushed
-by
-saharayoshinari386-debug
-main
-Dec 14 at 19:47 GMT+9
-17s
-Update index.html
-completed successfully:
-Deploy static content to Pages
-#15:
-Commit
-59bfcac
-pushed
-by
-saharayoshinari386-debug
-main
+name: Deploy static content to Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
