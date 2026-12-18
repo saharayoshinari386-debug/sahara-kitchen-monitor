@@ -6,82 +6,269 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sahara Kitchen Monitor</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
-body{font-family:Arial,sans-serif;background:#171717;color:white;margin:0;padding:15px}
-h2{text-align:center;color:#ffc107}
-.order{background:#292929;border:2px solid #555;border-radius:12px;padding:15px;margin:12px 0}
-.head{display:flex;justify-content:space-between;font-size:22px;font-weight:bold}
-.item{border-top:1px solid #666;padding:10px 0;font-size:18px}
-button{padding:12px;border:0;border-radius:7px;font-size:16px;margin:5px;background:#ffc107}
-.done{background:#4caf50;color:white}
-small{color:#ccc}
+*{box-sizing:border-box}
+body{
+ font-family:Arial,sans-serif;
+ background:#171717;
+ color:white;
+ margin:0;
+ padding:15px;
+}
+h2{
+ text-align:center;
+ color:#ffc107;
+ font-size:25px;
+}
+.top{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:10px;
+ margin-bottom:15px;
+}
+#count{
+ color:#ffc107;
+ font-size:19px;
+ font-weight:bold;
+}
+.order{
+ background:#292929;
+ border:2px solid #555;
+ border-radius:12px;
+ padding:15px;
+ margin:12px 0;
+}
+.head{
+ display:flex;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:8px;
+ font-size:22px;
+ font-weight:bold;
+ color:#ffc107;
+}
+.status{
+ font-size:16px;
+ color:#ddd;
+ margin:12px 0;
+}
+.item{
+ border-top:1px solid #666;
+ padding:12px 0;
+ font-size:19px;
+}
+.options{
+ color:#ffc107;
+ font-size:15px;
+ margin-top:5px;
+}
+button{
+ padding:13px 18px;
+ border:0;
+ border-radius:7px;
+ font-size:16px;
+ font-weight:bold;
+ margin:5px;
+ background:#ffc107;
+ cursor:pointer;
+}
+.done{
+ background:#4caf50;
+ color:white;
+ width:100%;
+ margin:12px 0 0;
+}
+button:disabled{
+ opacity:.5;
+}
+.empty{
+ text-align:center;
+ padding:35px 10px;
+ background:#292929;
+ border-radius:12px;
+ font-size:20px;
+}
+.error{
+ color:#ff7777;
+ background:#402222;
+ padding:15px;
+ border-radius:8px;
+}
+.time{
+ color:#aaa;
+ font-size:14px;
+ margin-top:10px;
+}
 </style>
 </head>
+
 <body>
+
 <h2>SAHARA KITCHEN MONITOR</h2>
-<div id="orders">読み込み中...</div>
+
+<div class="top">
+ <div id="count">ACTIVE ORDERS: 0</div>
+ <button onclick="loadOrders()">REFRESH</button>
+</div>
+
+<div id="orders">Loading orders...</div>
 
 <script>
 const URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
 const KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+
 const db=window.supabase.createClient(URL,KEY);
 
-async function loadOrders(){
+let loading=false;
+
+function addText(parent,tag,className,value){
+ const el=document.createElement(tag);
+ if(className)el.className=className;
+ el.textContent=value ?? "";
+ parent.appendChild(el);
+ return el;
+}
+
+function showError(message){
  const box=document.getElementById("orders");
- const {data:orders,error}=await db
-  .from("kitchen_orders")
-  .select("*")
-  .order("created_at",{ascending:true});
-
- if(error){box.textContent="読み込みエラー: "+error.message;return;}
- if(!orders.length){box.textContent="注文はありません";return;}
-
  box.innerHTML="";
- for(const o of orders){
-  if(o.order_status==="completed")continue;
+ addText(box,"div","error","ERROR: "+message);
+}
 
-  const {data:items,error:itemError}=await db
-   .from("kitchen_order_items")
+async function loadOrders(){
+
+ if(loading)return;
+ loading=true;
+
+ const box=document.getElementById("orders");
+ const count=document.getElementById("count");
+
+ try{
+
+  const {data:orders,error}=await db
+   .from("kitchen_orders")
    .select("*")
-   .eq("order_id",o.id);
+   .order("created_at",{ascending:true});
 
-  if(itemError)continue;
+  if(error)throw error;
 
-  const card=document.createElement("div");
-  card.className="order";
-  const head=document.createElement("div");
-  head.className="head";
-  head.textContent="テーブル "+o.table_number+"　#"+o.id;
-  card.appendChild(head);
+  const active=(orders||[]).filter(
+   o=>o.order_status!=="completed"
+  );
 
-  const status=document.createElement("p");
-  status.textContent="状態: "+o.order_status;
-  card.appendChild(status);
+  count.textContent="ACTIVE ORDERS: "+active.length;
 
-  for(const item of items||[]){
-   const row=document.createElement("div");
-   row.className="item";
-   row.textContent=item.item_name+" × "+item.quantity;
-   if(item.options)row.textContent+=" ("+item.options+")";
-   card.appendChild(row);
+  box.innerHTML="";
+
+  if(active.length===0){
+   addText(box,"div","empty","NO ACTIVE ORDERS");
+   return;
   }
 
-  const btn=document.createElement("button");
-  btn.textContent="調理完了";
-  btn.className="done";
-  btn.onclick=async()=>{
-   const {error}=await db.from("kitchen_orders")
-    .update({order_status:"completed"}).eq("id",o.id);
-   if(error)alert(error.message);
-   else loadOrders();
-  };
-  card.appendChild(btn);
-  box.appendChild(card);
+  for(const o of active){
+
+   const card=document.createElement("div");
+   card.className="order";
+
+   const head=document.createElement("div");
+   head.className="head";
+
+   addText(head,"span","","TABLE "+o.table_number);
+   addText(head,"span","","#"+o.id);
+
+   card.appendChild(head);
+
+   addText(
+    card,
+    "p",
+    "status",
+    "STATUS: "+(o.order_status||"pending")
+   );
+
+   const {data:items,error:itemError}=await db
+    .from("kitchen_order_items")
+    .select("*")
+    .eq("order_id",o.id);
+
+   if(itemError){
+    addText(card,"div","error",
+     "ITEM ERROR: "+itemError.message);
+   }else if(!items||items.length===0){
+    addText(card,"div","item","No items found");
+   }else{
+
+    for(const item of items){
+
+     const row=document.createElement("div");
+     row.className="item";
+
+     addText(
+      row,
+      "div",
+      "",
+      (item.item_name||"Unknown item")+" × "+item.quantity
+     );
+
+     if(item.options){
+      addText(row,"div","options",item.options);
+     }
+
+     card.appendChild(row);
+    }
+   }
+
+   if(o.created_at){
+    const date=new Date(o.created_at);
+    addText(
+     card,
+     "div",
+     "time",
+     "ORDER TIME: "+date.toLocaleString("ja-JP")
+    );
+   }
+
+   const btn=document.createElement("button");
+   btn.className="done";
+   btn.textContent="COOKING COMPLETED";
+
+   btn.onclick=async()=>{
+
+    if(!confirm("Mark this order as completed?"))return;
+
+    btn.disabled=true;
+    btn.textContent="UPDATING...";
+
+    const {error:updateError}=await db
+     .from("kitchen_orders")
+     .update({order_status:"completed"})
+     .eq("id",o.id);
+
+    if(updateError){
+     alert(updateError.message);
+     btn.disabled=false;
+     btn.textContent="COOKING COMPLETED";
+    }else{
+     await loadOrders();
+    }
+   };
+
+   card.appendChild(btn);
+   box.appendChild(card);
+  }
+
+ }catch(error){
+  showError(error.message);
+ }finally{
+  loading=false;
  }
 }
 
 loadOrders();
 setInterval(loadOrders,5000);
+
 </script>
 </body>
 </html>
