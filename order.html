@@ -6,12 +6,6 @@ async function submitOrder() {
       return;
     }
 
-    const total = cart.reduce(
-      (sum, item) =>
-        sum + Number(item.price) * Number(item.qty),
-      0
-    );
-
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .insert({
