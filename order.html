@@ -39,16 +39,7 @@ async function submitOrder() {
 
   } catch (error) {
     console.error(error);
-    alert("注文エラー: " + error.message);
-  }
-}
-
-
-    const total = cart.reduce(
-      (sum, item) =>
-        sum + Number(item.price) * Number(item.qty),
-      0
-    );
+    alert("注文エラー: " + 
 
     // Save main order
     const { data: order, error: orderError } = await supabase
