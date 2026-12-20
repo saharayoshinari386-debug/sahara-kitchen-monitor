@@ -4,141 +4,158 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sahara Kitchen Monitor</title>
+<title>SAHARA KITCHEN MONITOR</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{font-family:Arial,sans-serif;background:#171717;color:white;margin:0;padding:15px}
-h2{text-align:center;color:#ffc107}
-#orders{max-width:850px;margin:auto}
-.order{background:#292929;border:2px solid #555;border-radius:12px;padding:15px;margin:12px 0}
-.head{display:flex;justify-content:space-between;gap:10px;font-size:21px;font-weight:bold}
-.item{border-top:1px solid #666;padding:12px 0;font-size:19px}
-button{padding:13px;border:0;border-radius:7px;font-size:16px;margin-top:10px;background:#4caf50;color:white;font-weight:bold}
-small{color:#ccc}
-.error{color:#ff7777}
+body{margin:0;background:#f4f1ec;color:#29231f;font-family:Arial,sans-serif}
+header{background:#7d211b;color:white;padding:16px}
+h1{font-size:22px;margin:0 0 8px}
+#count{font-size:17px;font-weight:bold}
+main{padding:14px;max-width:1100px;margin:auto}
+button{border:0;border-radius:8px;padding:12px 18px;font-size:16px;font-weight:bold;cursor:pointer}
+.refresh{background:#7d211b;color:white;margin:12px 0}
+#message{background:#fff0e8;color:#8a211b;padding:12px;border-radius:8px;margin:10px 0;white-space:pre-wrap}
+.order{background:white;border-radius:12px;padding:16px;margin:14px 0;border-left:6px solid #d18b36;box-shadow:0 2px 8px #0001}
+.top{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #eee;padding-bottom:10px}
+.table{font-size:23px;font-weight:bold;color:#7d211b}
+.time{font-size:13px;color:#777;margin-top:5px}
+.item{padding:12px 0;border-bottom:1px dashed #ddd}
+.name{font-size:18px;font-weight:bold}
+.details{font-size:14px;color:#514840;margin-top:5px;white-space:pre-wrap}
+.total{text-align:right;font-size:18px;font-weight:bold;margin-top:12px}
+.done{background:#28733c;color:white;width:100%;margin-top:14px}
+.empty{background:white;padding:25px;text-align:center;border-radius:10px;color:#777}
 </style>
 </head>
 <body>
-<h2>SAHARA KITCHEN MONITOR</h2>
-<div id="orders">Loading orders...</div>
+<header>
+<h1>🍛 SAHARA KITCHEN MONITOR</h1>
+<div id="count">ACTIVE ORDERS: ...</div>
+</header>
+
+<main>
+<button class="refresh" onclick="loadOrders()">REFRESH</button>
+<div id="message">Loading orders...</div>
+<div id="orders"></div>
+</main>
 
 <script>
-const URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
-const KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
-const db=window.supabase.createClient(URL,KEY);
+const SUPABASE_URL = "https://pzvkgqpsvdmvdbxeiihp.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-let loading=false;
+function safe(v){
+  return String(v ?? "").replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function yen(v){
+  return "¥" + Number(v || 0).toLocaleString("ja-JP");
+}
 
 async function loadOrders(){
- if(loading)return;
- loading=true;
+  const message=document.getElementById("message");
+  const root=document.getElementById("orders");
+  message.style.display="block";
+  message.textContent="Loading orders...";
+  root.innerHTML="";
 
- const box=document.getElementById("orders");
+  try{
+    const {data:orders,error}=await db
+      .from("orders")
+      .select("*")
+      .order("created_at",{ascending:false})
+      .limit(100);
 
- try{
-  const {data:orders,error}=await db
-   .from("kitchen_orders")
-   .select("*")
-   .order("created_at",{ascending:true});
+    if(error) throw error;
 
-  if(error)throw error;
+    const active=(orders||[]).filter(o=>
+      String(o.status||"").toLowerCase()!=="completed"
+    );
 
-  const active=(orders||[]).filter(o=>o.status!=="completed");
+    document.getElementById("count").textContent=
+      "ACTIVE ORDERS: "+active.length;
 
-  if(!active.length){
-   box.textContent="No pending orders";
-   return;
-  }
-
-  const ids=active.map(o=>o.id);
-
-  const {data:items,error:itemError}=await db
-   .from("kitchen_order_items")
-   .select("*")
-   .in("order_id",ids);
-
-  if(itemError)throw itemError;
-
-  const menuIds=[...new Set((items||[]).map(i=>i.menu_id))];
-
-  let menus=[];
-
-  if(menuIds.length){
-   const {data,error:menuError}=await db
-    .from("menu_items")
-    .select("id,name")
-    .in("id",menuIds);
-
-   if(menuError)throw menuError;
-   menus=menu||[];
-  }
-
-  const menuMap={};
-  menus.forEach(m=>menuMap[String(m.id)]=m.name);
-
-  box.innerHTML="";
-
-  active.forEach(o=>{
-   const card=document.createElement("div");
-   card.className="order";
-
-   const head=document.createElement("div");
-   head.className="head";
-   head.textContent="TABLE "+o.table_id+"  #"+o.id;
-   card.appendChild(head);
-
-   const status=document.createElement("p");
-   status.textContent="Status: "+o.status;
-   card.appendChild(status);
-
-   (items||[])
-    .filter(i=>String(i.order_id)===String(o.id))
-    .forEach(i=>{
-     const row=document.createElement("div");
-     row.className="item";
-     row.textContent=(menuMap[String(i.menu_id)]||"Menu #"+i.menu_id)
-       +" × "+i.quantity;
-     card.appendChild(row);
-    });
-
-   const btn=document.createElement("button");
-   btn.textContent="COOKING COMPLETE";
-   btn.onclick=async()=>{
-    btn.disabled=true;
-    btn.textContent="Updating...";
-
-    const {error}=await db
-     .from("kitchen_orders")
-     .update({status:"completed"})
-     .eq("id",o.id);
-
-    if(error){
-     alert(error.message);
-     btn.disabled=false;
-     btn.textContent="COOKING COMPLETE";
-    }else{
-     await loadOrders();
+    if(active.length===0){
+      message.textContent="No active orders. Waiting for new orders.";
+      return;
     }
-   };
 
-   card.appendChild(btn);
-   box.appendChild(card);
-  });
+    const ids=active.map(o=>o.id);
 
- }catch(error){
-  box.innerHTML="";
-  const msg=document.createElement("p");
-  msg.className="error";
-  msg.textContent="Error: "+error.message;
-  box.appendChild(msg);
- }finally{
-  loading=false;
- }
+    const {data:items,error:itemError}=await db
+      .from("order_items")
+      .select("*")
+      .in("order_id",ids);
+
+    if(itemError) throw itemError;
+
+    message.style.display="none";
+
+    root.innerHTML=active.map(order=>{
+      const orderItems=(items||[]).filter(i=>
+        String(i.order_id)===String(order.id)
+      );
+
+      const itemHtml=orderItems.map(item=>{
+        let notes=item.notes||"";
+        if(typeof notes==="object") notes=JSON.stringify(notes);
+        return `
+          <div class="item">
+            <div class="name">${safe(item.item_name)} × ${safe(item.quantity)}</div>
+            ${notes?`<div class="details">${safe(notes)}</div>`:""}
+            <div class="details">${yen(item.price)}</div>
+          </div>`;
+      }).join("");
+
+      const time=order.created_at
+        ?new Date(order.created_at).toLocaleString("ja-JP")
+        :"";
+
+      return `
+        <section class="order">
+          <div class="top">
+            <div>
+              <div class="table">TABLE ${safe(order.table_number)}</div>
+              <div class="time">${safe(time)}</div>
+              <div class="time">ORDER #${safe(order.id)}</div>
+            </div>
+            <strong>${safe(order.status||"pending").toUpperCase()}</strong>
+          </div>
+          ${itemHtml||'<div class="item">No order items found.</div>'}
+          <div class="total">TOTAL: ${yen(order.total_price)}</div>
+          <button class="done" onclick="completeOrder('${safe(order.id)}')">
+            COMPLETE ORDER
+          </button>
+        </section>`;
+    }).join("");
+
+  }catch(error){
+    document.getElementById("count").textContent="ACTIVE ORDERS: ERROR";
+    message.style.display="block";
+    message.textContent="ERROR: "+(error.message||String(error));
+  }
+}
+
+async function completeOrder(id){
+  if(!confirm("Complete this order?")) return;
+
+  const {error}=await db
+    .from("orders")
+    .update({status:"completed"})
+    .eq("id",id);
+
+  if(error){
+    alert("Update error: "+error.message);
+    return;
+  }
+  loadOrders();
 }
 
 loadOrders();
-setInterval(loadOrders,5000);
+setInterval(loadOrders,10000);
 </script>
 </body>
 </html>
