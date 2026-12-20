@@ -64,6 +64,7 @@ h2{
  color:#ffc107;
  font-size:15px;
  margin-top:5px;
+ white-space:pre-wrap;
 }
 button{
  padding:13px 18px;
@@ -81,9 +82,7 @@ button{
  width:100%;
  margin:12px 0 0;
 }
-button:disabled{
- opacity:.5;
-}
+button:disabled{opacity:.5}
 .empty{
  text-align:center;
  padding:35px 10px;
@@ -96,11 +95,18 @@ button:disabled{
  background:#402222;
  padding:15px;
  border-radius:8px;
+ white-space:pre-wrap;
 }
 .time{
  color:#aaa;
  font-size:14px;
  margin-top:10px;
+}
+.total{
+ color:#ffc107;
+ font-size:19px;
+ font-weight:bold;
+ margin-top:12px;
 }
 </style>
 </head>
@@ -144,22 +150,24 @@ async function loadOrders(){
  loading=true;
 
  const box=document.getElementById("orders");
- const count=document.getElementById("count");
 
  try{
 
+  // QR ORDER ले बनाएको orders table
   const {data:orders,error}=await db
-   .from("kitchen_orders")
+   .from("orders")
    .select("*")
    .order("created_at",{ascending:true});
 
   if(error)throw error;
 
+  // Completed orders हटाएर active orders मात्र देखाउने
   const active=(orders||[]).filter(
-   o=>o.order_status!=="completed"
+   o=>String(o.status||"pending").toLowerCase()!=="completed"
   );
 
-  count.textContent="ACTIVE ORDERS: "+active.length;
+  document.getElementById("count").textContent=
+   "ACTIVE ORDERS: "+active.length;
 
   box.innerHTML="";
 
@@ -185,19 +193,21 @@ async function loadOrders(){
     card,
     "p",
     "status",
-    "STATUS: "+(o.order_status||"pending")
+    "STATUS: "+(o.status||"pending")
    );
 
+   // QR ORDER ले बनाएको order_items table
    const {data:items,error:itemError}=await db
-    .from("kitchen_order_items")
+    .from("order_items")
     .select("*")
     .eq("order_id",o.id);
 
-   if(itemError){
-    addText(card,"div","error",
-     "ITEM ERROR: "+itemError.message);
-   }else if(!items||items.length===0){
+   if(itemError)throw itemError;
+
+   if(!items||items.length===0){
+
     addText(card,"div","item","No items found");
+
    }else{
 
     for(const item of items){
@@ -212,16 +222,26 @@ async function loadOrders(){
       (item.item_name||"Unknown item")+" × "+item.quantity
      );
 
-     if(item.options){
-      addText(row,"div","options",item.options);
+     // QR ORDER को notes column
+     if(item.notes){
+      addText(row,"div","options",item.notes);
      }
 
      card.appendChild(row);
     }
    }
 
+   addText(
+    card,
+    "div",
+    "total",
+    "TOTAL ¥"+Number(o.total_price||0).toLocaleString("ja-JP")
+   );
+
    if(o.created_at){
+
     const date=new Date(o.created_at);
+
     addText(
      card,
      "div",
@@ -241,17 +261,22 @@ async function loadOrders(){
     btn.disabled=true;
     btn.textContent="UPDATING...";
 
+    // QR ORDER को orders.status update
     const {error:updateError}=await db
-     .from("kitchen_orders")
-     .update({order_status:"completed"})
+     .from("orders")
+     .update({status:"completed"})
      .eq("id",o.id);
 
     if(updateError){
+
      alert(updateError.message);
      btn.disabled=false;
      btn.textContent="COOKING COMPLETED";
+
     }else{
+
      await loadOrders();
+
     }
    };
 
@@ -260,9 +285,13 @@ async function loadOrders(){
   }
 
  }catch(error){
+
   showError(error.message);
+
  }finally{
+
   loading=false;
+
  }
 }
 
