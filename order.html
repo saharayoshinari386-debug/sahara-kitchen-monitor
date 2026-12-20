@@ -7,10 +7,47 @@ async function submitOrder() {
     }
 
     const total = cart.reduce(
-      (sum, item) =>
-        sum + Number(item.price) * Number(item.qty),
+      (sum, item) => sum + Number(item.price) * Number(item.qty),
       0
     );
+
+    const { data: order, error: orderError } = await supabase
+      .from("orders")
+      .insert({
+        table_number: Number(tableNumber),
+        total_price: total,
+        status: "pending"
+      })
+      .select("id")
+      .single();
+
+    if (orderError) throw orderError;
+
+    const items = cart.map(item => ({
+      order_id: order.id,
+      menu_item_id: Number(item.id),
+      item_name: item.name,
+      quantity: Number(item.qty),
+      price: Number(item.price),
+      notes: item.options || ""
+    }));
+
+    const { error: itemsError } = await supabase
+      .from("order_items")
+      .insert(items);
+
+    if (itemsError) throw itemsError;
+
+    alert("ご注文を受け付けました！");
+    cart = [];
+    renderCart();
+
+  } catch (error) {
+    console.error(error);
+    alert("注文エラー: " + error.message);
+  }
+}
+
 
     const { data: order, error: orderError } = await supabase
       .from("orders")
