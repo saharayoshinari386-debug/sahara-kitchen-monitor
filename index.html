@@ -1,303 +1,218 @@
-
+ 
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sahara Kitchen Monitor</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <style>
 *{box-sizing:border-box}
-body{
- font-family:Arial,sans-serif;
- background:#171717;
- color:white;
- margin:0;
- padding:15px;
-}
-h2{
- text-align:center;
- color:#ffc107;
- font-size:25px;
-}
-.top{
- display:flex;
- justify-content:space-between;
- align-items:center;
- flex-wrap:wrap;
- gap:10px;
- margin-bottom:15px;
-}
-#count{
- color:#ffc107;
- font-size:19px;
- font-weight:bold;
-}
-.order{
- background:#292929;
- border:2px solid #555;
- border-radius:12px;
- padding:15px;
- margin:12px 0;
-}
-.head{
- display:flex;
- justify-content:space-between;
- flex-wrap:wrap;
- gap:8px;
- font-size:22px;
- font-weight:bold;
- color:#ffc107;
-}
-.status{
- font-size:16px;
- color:#ddd;
- margin:12px 0;
-}
-.item{
- border-top:1px solid #666;
- padding:12px 0;
- font-size:19px;
-}
-.options{
- color:#ffc107;
- font-size:15px;
- margin-top:5px;
- white-space:pre-wrap;
-}
-button{
- padding:13px 18px;
- border:0;
- border-radius:7px;
- font-size:16px;
- font-weight:bold;
- margin:5px;
- background:#ffc107;
- cursor:pointer;
-}
-.done{
- background:#4caf50;
- color:white;
- width:100%;
- margin:12px 0 0;
-}
+body{margin:0;padding:16px;background:#f2f3f5;font-family:Arial,sans-serif;color:#222}
+header{background:#8b1e1e;color:white;padding:18px;border-radius:10px;margin-bottom:16px}
+h1{font-size:22px;margin:0}
+h2{font-size:20px}
+#loginBox,.order{background:white;padding:18px;border-radius:10px;margin-bottom:14px}
+input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #ccc;border-radius:7px;font-size:16px}
+button{padding:12px 16px;border:0;border-radius:7px;background:#176b39;color:white;font-size:15px;font-weight:bold;margin:5px 5px 5px 0}
 button:disabled{opacity:.5}
-.empty{
- text-align:center;
- padding:35px 10px;
- background:#292929;
- border-radius:12px;
- font-size:20px;
-}
-.error{
- color:#ff7777;
- background:#402222;
- padding:15px;
- border-radius:8px;
- white-space:pre-wrap;
-}
-.time{
- color:#aaa;
- font-size:14px;
- margin-top:10px;
-}
-.total{
- color:#ffc107;
- font-size:19px;
- font-weight:bold;
- margin-top:12px;
-}
+.logout{background:#555}
+.refresh{background:#174f86}
+.complete{background:#8b1e1e}
+.order{border-left:7px solid #e0a000}
+.order.preparing{border-left-color:#176b39}
+.order h3{margin:0 0 10px;font-size:20px}
+.item{padding:9px 0;border-bottom:1px solid #eee;font-size:17px}
+.status{font-weight:bold;margin:10px 0}
+.small{color:#666;font-size:13px}
+#error{color:#b00020;white-space:pre-wrap}
+#app{display:none}
 </style>
 </head>
-
 <body>
 
-<h2>SAHARA KITCHEN MONITOR</h2>
+<header>
+<h1>SAHARA KITCHEN MONITOR</h1>
+</header>
 
-<div class="top">
- <div id="count">ACTIVE ORDERS: 0</div>
- <button onclick="loadOrders()">REFRESH</button>
+<div id="loginBox">
+<h2>Kitchen Login</h2>
+<input id="email" type="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button id="loginBtn" onclick="login()">LOGIN</button>
+<div id="loginError"></div>
 </div>
 
+<div id="app">
+<h2>ACTIVE ORDERS: <span id="count">0</span></h2>
+<button class="refresh" onclick="loadOrders()">REFRESH</button>
+<button class="logout" onclick="logout()">LOGOUT</button>
+<p class="small" id="lastUpdate"></p>
 <div id="orders">Loading orders...</div>
+</div>
 
 <script>
-const URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
-const KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+const SUPABASE_URL = "https://pzvkgqpsvdmvdbxeiihp.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vXv8Zm-uSMxW1jceNKUDA_6rg0MxcY";
 
-const db=window.supabase.createClient(URL,KEY);
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-let loading=false;
+const loginBox = document.getElementById("loginBox");
+const app = document.getElementById("app");
+const ordersBox = document.getElementById("orders");
 
-function addText(parent,tag,className,value){
- const el=document.createElement(tag);
- if(className)el.className=className;
- el.textContent=value ?? "";
- parent.appendChild(el);
- return el;
+function showApp(isLoggedIn) {
+  loginBox.style.display = isLoggedIn ? "none" : "block";
+  app.style.display = isLoggedIn ? "block" : "none";
 }
 
-function showError(message){
- const box=document.getElementById("orders");
- box.innerHTML="";
- addText(box,"div","error","ERROR: "+message);
-}
+async function login() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const errorBox = document.getElementById("loginError");
+  const btn = document.getElementById("loginBtn");
 
-async function loadOrders(){
-
- if(loading)return;
- loading=true;
-
- const box=document.getElementById("orders");
-
- try{
-
-  // QR ORDER ले बनाएको orders table
-  const {data:orders,error}=await db
-   .from("orders")
-   .select("*")
-   .order("created_at",{ascending:true});
-
-  if(error)throw error;
-
-  // Completed orders हटाएर active orders मात्र देखाउने
-  const active=(orders||[]).filter(
-   o=>String(o.status||"pending").toLowerCase()!=="completed"
-  );
-
-  document.getElementById("count").textContent=
-   "ACTIVE ORDERS: "+active.length;
-
-  box.innerHTML="";
-
-  if(active.length===0){
-   addText(box,"div","empty","NO ACTIVE ORDERS");
-   return;
+  errorBox.textContent = "";
+  if (!email || !password) {
+    errorBox.textContent = "Enter email and password.";
+    return;
   }
 
-  for(const o of active){
+  btn.disabled = true;
+  btn.textContent = "LOGGING IN...";
 
-   const card=document.createElement("div");
-   card.className="order";
+  const { error } = await db.auth.signInWithPassword({ email, password });
 
-   const head=document.createElement("div");
-   head.className="head";
+  btn.disabled = false;
+  btn.textContent = "LOGIN";
 
-   addText(head,"span","","TABLE "+o.table_number);
-   addText(head,"span","","#"+o.id);
+  if (error) {
+    errorBox.textContent = error.message;
+    return;
+  }
 
-   card.appendChild(head);
+  showApp(true);
+  await loadOrders();
+}
 
-   addText(
-    card,
-    "p",
-    "status",
-    "STATUS: "+(o.status||"pending")
-   );
+async function logout() {
+  await db.auth.signOut();
+  showApp(false);
+}
 
-   // QR ORDER ले बनाएको order_items table
-   const {data:items,error:itemError}=await db
+function safe(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+async function loadOrders() {
+  ordersBox.textContent = "Loading orders...";
+
+  const { data: orders, error } = await db
+    .from("orders")
+    .select("id,table_number,status,total_price,created_at")
+    .neq("status", "completed")
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    ordersBox.textContent = "Orders error: " + error.message;
+    document.getElementById("count").textContent = "0";
+    return;
+  }
+
+  if (!orders || orders.length === 0) {
+    document.getElementById("count").textContent = "0";
+    ordersBox.textContent = "No active orders. Waiting for new orders.";
+    document.getElementById("lastUpdate").textContent =
+      "Updated: " + new Date().toLocaleTimeString();
+    return;
+  }
+
+  const orderIds = orders.map(o => o.id);
+
+  const { data: items, error: itemError } = await db
     .from("order_items")
-    .select("*")
-    .eq("order_id",o.id);
+    .select("order_id,item_name,quantity,unit_price")
+    .in("order_id", orderIds);
 
-   if(itemError)throw itemError;
-
-   if(!items||items.length===0){
-
-    addText(card,"div","item","No items found");
-
-   }else{
-
-    for(const item of items){
-
-     const row=document.createElement("div");
-     row.className="item";
-
-     addText(
-      row,
-      "div",
-      "",
-      (item.item_name||"Unknown item")+" × "+item.quantity
-     );
-
-     // QR ORDER को notes column
-     if(item.notes){
-      addText(row,"div","options",item.notes);
-     }
-
-     card.appendChild(row);
-    }
-   }
-
-   addText(
-    card,
-    "div",
-    "total",
-    "TOTAL ¥"+Number(o.total_price||0).toLocaleString("ja-JP")
-   );
-
-   if(o.created_at){
-
-    const date=new Date(o.created_at);
-
-    addText(
-     card,
-     "div",
-     "time",
-     "ORDER TIME: "+date.toLocaleString("ja-JP")
-    );
-   }
-
-   const btn=document.createElement("button");
-   btn.className="done";
-   btn.textContent="COOKING COMPLETED";
-
-   btn.onclick=async()=>{
-
-    if(!confirm("Mark this order as completed?"))return;
-
-    btn.disabled=true;
-    btn.textContent="UPDATING...";
-
-    // QR ORDER को orders.status update
-    const {error:updateError}=await db
-     .from("orders")
-     .update({status:"completed"})
-     .eq("id",o.id);
-
-    if(updateError){
-
-     alert(updateError.message);
-     btn.disabled=false;
-     btn.textContent="COOKING COMPLETED";
-
-    }else{
-
-     await loadOrders();
-
-    }
-   };
-
-   card.appendChild(btn);
-   box.appendChild(card);
+  if (itemError) {
+    ordersBox.textContent = "Order items error: " + itemError.message;
+    return;
   }
 
- }catch(error){
+  document.getElementById("count").textContent = orders.length;
 
-  showError(error.message);
+  ordersBox.innerHTML = orders.map(order => {
+    const orderItems = (items || []).filter(item =>
+      String(item.order_id) === String(order.id)
+    );
 
- }finally{
+    const status = order.status || "pending";
+    const preparing = status === "preparing";
 
-  loading=false;
+    return `
+      <div class="order ${preparing ? "preparing" : ""}">
+        <h3>TABLE ${safe(order.table_number)}</h3>
+        <div class="small">Order #${safe(order.id)}</div>
+        <div class="status">STATUS: ${safe(status.toUpperCase())}</div>
+        ${orderItems.length ? orderItems.map(item => `
+          <div class="item">
+            ${safe(item.item_name)} × ${safe(item.quantity)}
+          </div>
+        `).join("") : '<div class="item">No items found</div>'}
+        <p><b>Total: ¥${Number(order.total_price || 0).toLocaleString()}</b></p>
+        <p class="small">${new Date(order.created_at).toLocaleString()}</p>
+        ${
+          preparing
+          ? `<button class="complete" onclick="changeStatus(${Number(order.id)},'completed')">COMPLETE</button>`
+          : `<button onclick="changeStatus(${Number(order.id)},'preparing')">START PREPARING</button>`
+        }
+      </div>
+    `;
+  }).join("");
 
- }
+  document.getElementById("lastUpdate").textContent =
+    "Updated: " + new Date().toLocaleTimeString();
 }
 
-loadOrders();
-setInterval(loadOrders,5000);
+async function changeStatus(id, status) {
+  const { error } = await db
+    .from("orders")
+    .update({ status: status })
+    .eq("id", id);
 
+  if (error) {
+    alert("Status update error: " + error.message);
+    return;
+  }
+
+  await loadOrders();
+}
+
+db.auth.getSession().then(async ({ data, error }) => {
+  if (error) {
+    document.getElementById("loginError").textContent = error.message;
+    return;
+  }
+
+  if (data.session) {
+    showApp(true);
+    await loadOrders();
+  } else {
+    showApp(false);
+  }
+});
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT") showApp(false);
+});
+
+setInterval(async () => {
+  const { data } = await db.auth.getSession();
+  if (data.session) await loadOrders();
+}, 10000);
 </script>
+
 </body>
-</html> 
+</html>
