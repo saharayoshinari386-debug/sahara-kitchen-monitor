@@ -37,14 +37,12 @@ button:disabled{opacity:.5}
 <h1>🇮🇳 SAHARA</h1>
 <p>Indian Restaurant QR Order</p>
 </header>
-
 <main>
 <h3>メニューを選択してください</h3>
 <div id="tableInfo">テーブル番号を確認中...</div>
 <div id="categories"></div>
 <div id="status">メニューを読み込み中...</div>
 <div id="menu"></div>
-
 <div id="cart">
 <h3>🛒 カート</h3>
 <div id="cartitems">まだ商品がありません</div>
@@ -52,7 +50,6 @@ button:disabled{opacity:.5}
 <button id="submitButton" class="add" onclick="submitOrder()">注文を送信する</button>
 </div>
 </main>
-
 <script>
 const SUPABASE_URL="https://pzvkgqpsvdmvdbxeiihp.supabase.co";
 const SUPABASE_KEY="sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
@@ -102,22 +99,11 @@ return String(v??"").trim().toLowerCase()
 
 function categoryForProduct(v){
 const c=norm(v);
-
-if(["カレーセットメニュー","カレー","curry","ナンカレーセット"].map(norm).includes(c))
-return categories[0];
-
-if(["スペシャルセットメニュー","スぺシャルセットメニュー","specialsetmenu","specialmenu"].map(norm).includes(c))
-return categories[1];
-
-if(["ナン＆ライス","ナン&ライス","ナン","ライス","naan&rice"].map(norm).includes(c))
-return categories[2];
-
-if(["サイドメニュー","sidemenu"].map(norm).includes(c))
-return categories[3];
-
-if(["ドリンク","drink","drinks"].map(norm).includes(c))
-return categories[4];
-
+if(["カレーセットメニュー","カレー","curry","ナンカレーセット"].map(norm).includes(c))return categories[0];
+if(["スペシャルセットメニュー","スぺシャルセットメニュー","specialsetmenu","specialmenu"].map(norm).includes(c))return categories[1];
+if(["ナン＆ライス","ナン&ライス","ナン","ライス","naan&rice"].map(norm).includes(c))return categories[2];
+if(["サイドメニュー","sidemenu"].map(norm).includes(c))return categories[3];
+if(["ドリンク","drink","drinks"].map(norm).includes(c))return categories[4];
 return null;
 }
 
@@ -128,12 +114,10 @@ return c===categories[0]||c===categories[1];
 
 function curryCount(p){
 const n=norm(p.name);
-
 if(n.includes("couple")||n.includes("カップル"))return 3;
 if(n.includes("set1")||n.includes("セット1")||n.includes("sahara1"))return 1;
 if(n.includes("set2")||n.includes("セット2")||n.includes("sahara2"))return 2;
 if(n.includes("lunch")||n.includes("ランチ")||n.includes("dinner")||n.includes("ディナー"))return 2;
-
 return 1;
 }
 
@@ -143,14 +127,12 @@ return optionMap[String(Number(p.id))]||optionMap[String(p.id)]||[];
 
 function groupOptions(p){
 const groups={};
-
 optionsFor(p).forEach(o=>{
 const type=String(o.option_type??"").trim();
 if(!type)return;
 if(!groups[type])groups[type]=[];
 groups[type].push(o);
 });
-
 return groups;
 }
 
@@ -196,7 +178,6 @@ ${rows.map(o=>
 }
 });
 
-// Spicy option for curry and special sets
 if(isSetCategory(p)&&
 !Object.keys(groups).some(k=>
 ["spicy","辛さ","spicylevel"].includes(norm(k))
@@ -226,8 +207,7 @@ ${optionHTML}
 }).join("");
 
 if(!list.length){
-document.getElementById("menu").innerHTML=
-"<p>このカテゴリーにメニューがありません。</p>";
+document.getElementById("menu").innerHTML="<p>このカテゴリーにメニューがありません。</p>";
 }
 }
 
@@ -237,18 +217,45 @@ if(!p)return;
 
 const selected=[];
 let extra=0;
+let naanRiceSelected=0;
+let naanRiceRequired=false;
 
 const selectors=[
 ...document.querySelectorAll(".product-option")
 ].filter(s=>s.dataset.product===String(id));
 
 for(const s of selectors){
+const type=norm(s.dataset.type);
+
+const relatedOptions=optionsFor(p).filter(o=>
+norm(o.option_type)===type
+);
+
+const optionNames=relatedOptions.map(o=>norm(o.option_name));
+
+const isNaanRice=
+/naan|rice|ナン|ライス/.test(type) ||
+(
+optionNames.length>0 &&
+optionNames.every(name=>
+/naan|rice|ナン|ライス/.test(name)
+)
+);
+
+if(isNaanRice){
+naanRiceRequired=true;
+if(s.value)naanRiceSelected++;
+}
+
 if(!s.value){
-alert("すべてのセットオプションを選択してください。");
+if(isNaanRice)continue;
+alert("必要なセットオプションを選択してください。");
 return;
 }
 
-const o=optionsFor(p).find(x=>String(x.id)===String(s.value));
+const o=optionsFor(p).find(x=>
+String(x.id)===String(s.value)
+);
 
 if(!o){
 alert("選択したオプションを確認できません。");
@@ -262,6 +269,11 @@ extra:Number(o.extra_price)||0
 });
 
 extra+=Number(o.extra_price)||0;
+}
+
+if(naanRiceRequired&&naanRiceSelected===0){
+alert("ナンまたはライスを1つ選択してください。");
+return;
 }
 
 const spicy=document.querySelectorAll(".spicy-option");
@@ -279,7 +291,6 @@ break;
 }
 
 const signature=JSON.stringify({selected,spicyLevel});
-
 const old=cart.find(x=>
 String(x.id)===String(id)&&x.signature===signature
 );
@@ -310,17 +321,12 @@ renderCart();
 
 function renderCart(){
 let total=0;
-
 document.getElementById("cartitems").innerHTML=
 cart.length?
 cart.map((p,i)=>{
 total+=p.unitPrice*p.qty;
-
-const choices=(p.selected||[])
-.map(x=>x.type+": "+x.name).join(" / ");
-
+const choices=(p.selected||[]).map(x=>x.type+": "+x.name).join(" / ");
 const spicy=p.spicyLevel?"辛さ: "+p.spicyLevel:"";
-
 return `
 <div class="cartline">
 <strong>${safe(p.name)} × ${p.qty}</strong>
@@ -340,34 +346,20 @@ document.getElementById("total").textContent=
 
 async function loadMenu(){
 const status=document.getElementById("status");
-
 try{
 if(!window.supabase){
 throw new Error("Supabaseライブラリを読み込めません。ページを再読み込みしてください。");
 }
-
 db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-const menuResult=await db
-.from("menu_items")
-.select("*")
-.eq("available",true);
-
+const menuResult=await db.from("menu_items").select("*").eq("available",true);
 if(menuResult.error)throw menuResult.error;
-
 products=menuResult.data||[];
 
-const optionResult=await db
-.from("special_menu_options")
-.select("*");
+const optionResult=await db.from("special_menu_options").select("*");
+if(optionResult.error)throw new Error("オプション読み込みエラー: "+optionResult.error.message);
 
-if(optionResult.error){
-throw new Error("オプション読み込みエラー: "+optionResult.error.message);
-}
-
-optionRows=(optionResult.data||[])
-.filter(o=>o.available!==false);
-
+optionRows=(optionResult.data||[]).filter(o=>o.available!==false);
 optionMap={};
 
 optionRows.forEach(o=>{
@@ -377,7 +369,6 @@ optionMap[key].push(o);
 });
 
 status.textContent=products.length?"":"メニューがありません";
-
 renderCategories();
 renderMenu();
 
@@ -389,38 +380,28 @@ status.textContent="読み込みエラー: "+(e.message||String(e));
 
 async function submitOrder(){
 if(submitting)return;
-
 if(!validTable){
 alert("QRコードのテーブル番号を確認できません。正しいテーブルQRから開いてください。");
 return;
 }
-
 if(!cart.length){
 alert("商品を選択してください");
 return;
 }
 
 const button=document.getElementById("submitButton");
-
 submitting=true;
 button.disabled=true;
 button.textContent="送信中...";
 
 try{
-const total=cart.reduce(
-(sum,p)=>sum+p.unitPrice*p.qty,
-0
-);
+const total=cart.reduce((sum,p)=>sum+p.unitPrice*p.qty,0);
 
-const {data:order,error}=await db
-.from("orders")
-.insert({
+const {data:order,error}=await db.from("orders").insert({
 table_number:tableNumber,
 total_price:total,
 status:"pending"
-})
-.select("id")
-.single();
+}).select("id").single();
 
 if(error)throw error;
 
@@ -437,21 +418,16 @@ notes:[
 ].join(" / ")||null
 }));
 
-const {error:itemError}=await db
-.from("order_items")
-.insert(items);
-
+const {error:itemError}=await db.from("order_items").insert(items);
 if(itemError)throw itemError;
 
 alert("ご注文ありがとうございます！");
-
 cart=[];
 renderCart();
 
 }catch(e){
 console.error(e);
 alert("注文エラー: "+(e.message||String(e)));
-
 }finally{
 submitting=false;
 button.disabled=false;
@@ -460,8 +436,7 @@ button.textContent="注文を送信する";
 }
 
 document.getElementById("tableInfo").textContent=
-validTable?"テーブル "+tableNumber:
-"QRコードのテーブル番号を確認できません";
+validTable?"テーブル "+tableNumber:"QRコードのテーブル番号を確認できません";
 
 loadMenu();
 </script>
