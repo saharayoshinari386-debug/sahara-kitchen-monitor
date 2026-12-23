@@ -4,229 +4,120 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SAHARA KITCHEN MONITOR</title>
+<title>Sahara Kitchen Monitor</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#f4f1ec;color:#29231f;font-family:Arial,sans-serif}
-header{background:#7d211b;color:white;padding:16px}
-h1{font-size:22px;margin:0 0 8px}
-#count{font-size:17px;font-weight:bold}
-main{padding:14px;max-width:1100px;margin:auto}
-button{border:0;border-radius:8px;padding:12px 18px;font-size:16px;font-weight:bold;cursor:pointer}
-.refresh{background:#7d211b;color:white;margin:12px 0}
-#message{background:#fff0e8;color:#8a211b;padding:12px;border-radius:8px;margin:10px 0;white-space:pre-wrap}
-.order{background:white;border-radius:12px;padding:16px;margin:14px 0;border-left:6px solid #d18b36;box-shadow:0 2px 8px #0001}
-.top{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #eee;padding-bottom:10px}
-.table{font-size:23px;font-weight:bold;color:#7d211b}
-.time{font-size:13px;color:#777;margin-top:5px}
-.item{padding:12px 0;border-bottom:1px dashed #ddd}
-.name{font-size:18px;font-weight:bold}
-.details{font-size:14px;color:#514840;margin-top:5px;white-space:pre-wrap}
-.total{text-align:right;font-size:18px;font-weight:bold;margin-top:12px}
-.done{background:#28733c;color:white;width:100%;margin-top:14px}
-.empty{background:white;padding:25px;text-align:center;border-radius:10px;color:#777}
+body {
+  margin:0;
+  padding:20px;
+  background:#171717;
+  color:white;
+  font-family:Arial,sans-serif;
+}
+h1 { color:#ffbd35; }
+#count { font-size:22px; margin:20px 0; }
+button {
+  padding:12px 22px;
+  background:#ffbd35;
+  border:0;
+  border-radius:6px;
+  font-weight:bold;
+  font-size:16px;
+}
+.order {
+  background:#292929;
+  border:1px solid #555;
+  border-radius:10px;
+  padding:16px;
+  margin:15px 0;
+}
+.order h2 { color:#ffbd35; }
+.error { color:#ff7777; }
+small { color:#bbb; }
 </style>
 </head>
 <body>
-<header>
-<h1>🍛 SAHARA KITCHEN MONITOR</h1>
-<div id="count">ACTIVE ORDERS: ...</div>
-</header>
 
-<main>
-<button class="refresh" onclick="loadOrders()">REFRESH</button>
-<div id="message">Loading orders...</div>
+<h1>SAHARA KITCHEN MONITOR</h1>
+<div id="count">ACTIVE ORDERS: 0</div>
+<button onclick="loadOrders()">REFRESH</button>
+<p id="message">Connecting...</p>
 <div id="orders"></div>
-</main>
 
- 
 <script>
-const SUPABASE_URL = "https://pzvkgqpsvdmvdbxeiihp.supabase.co";
-const SUPABASE_KEY = "sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY";
+const SUPABASE_URL =
+'https://pzvkgqpsvdmvdbxeiihp.supabase.co';
 
-const supabase = window.supabase.createClient(
+const SUPABASE_KEY =
+'sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY';
+
+const db = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_KEY
 );
 
-let busy = false;
-
-function safe(v) {
-  return String(v ?? "").replace(/[&<>"']/g, c => ({
-    "&":"&amp;", "<":"&lt;", ">":"&gt;",
-    '"':"&quot;", "'":"&#39;"
-  })[c]);
-}
-
-function money(v) {
-  return "¥" + Number(v || 0).toLocaleString("ja-JP");
-}
-
-async function login() {
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-  const msg = document.getElementById("message");
-
-  msg.textContent = "Logging in...";
-
-  const {error} = await supabase.auth.signInWithPassword({
-    email, password
-  });
-
-  if (error) {
-    msg.textContent = error.message;
-    return;
-  }
-
-  showApp();
-}
-
-async function logout() {
-  await supabase.auth.signOut();
-  location.reload();
-}
-
-function showApp() {
-  document.getElementById("login").style.display = "none";
-  document.getElementById("app").style.display = "block";
-  loadOrders();
-}
-
 async function loadOrders() {
-  if (busy) return;
-  busy = true;
+  const message = document.getElementById('message');
+  const container = document.getElementById('orders');
 
-  const container = document.getElementById("orders");
-  container.innerHTML = '<div class="empty">Loading orders...</div>';
+  message.textContent = 'Loading orders...';
 
   try {
-    // REAL TABLE: orders
-    const {data: allOrders, error} = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", {ascending:true});
+    const { data, error } = await db
+      .from('orders')
+      .select('*')
+      .neq('status', 'completed')
+      .order('created_at', { ascending: true });
 
     if (error) throw error;
 
-    const orders = (allOrders || []).filter(o =>
-      !["completed","cancelled"].includes(
-        String(o.status || "").toLowerCase()
-      )
-    );
+    document.getElementById('count').textContent =
+      'ACTIVE ORDERS: ' + data.length;
 
-    document.getElementById("count").textContent = orders.length;
+    container.innerHTML = '';
 
-    if (!orders.length) {
-      container.innerHTML =
-        '<div class="empty">No active orders. Waiting for new orders.</div>';
-      document.getElementById("lastUpdate").textContent =
-        "Updated: " + new Date().toLocaleTimeString();
+    if (!data.length) {
+      message.textContent = 'No active orders. Waiting...';
       return;
     }
 
-    const ids = orders.map(o => o.id);
+    message.textContent = 'Orders connected successfully';
 
-    // REAL TABLE: order_items
-    const {data:items, error:itemError} = await supabase
-      .from("order_items")
-      .select("*")
-      .in("order_id", ids);
+    data.forEach(order => {
+      const div = document.createElement('div');
+      div.className = 'order';
 
-    if (itemError) throw itemError;
+      const heading = document.createElement('h2');
+      heading.textContent =
+        'ORDER #' + (order.order_number || order.id);
 
-    container.innerHTML = orders.map(order => {
-      const orderItems = (items || []).filter(
-        item => item.order_id === order.id
-      );
+      const table = document.createElement('p');
+      table.textContent = 'TABLE: ' + order.table_number;
 
-      const status = String(order.status || "new").toLowerCase();
+      const status = document.createElement('p');
+      status.textContent = 'STATUS: ' + order.status;
 
-      return `
-        <section class="order">
-          <div class="orderhead">
-            <div class="table">
-              TABLE ${safe(order.table_number)}
-            </div>
-            <span class="status">${safe(status.toUpperCase())}</span>
-          </div>
+      const total = document.createElement('p');
+      total.textContent = 'TOTAL: ¥' + order.total_price;
 
-          <small>
-            Order #${safe(order.order_number || order.id)}
-            · ${order.created_at
-              ? new Date(order.created_at).toLocaleString()
-              : ""}
-          </small>
+      const date = document.createElement('small');
+      date.textContent = order.created_at
+        ? new Date(order.created_at).toLocaleString()
+        : '';
 
-          ${orderItems.map(item => `
-            <div class="item">
-              <div class="itemname">
-                ${safe(item.item_name)} × ${safe(item.quantity)}
-              </div>
-              <div class="details">
-                ${money(item.unit_price)}
-              </div>
-            </div>
-          `).join("")}
-
-          <div class="total">
-            TOTAL: ${money(order.total_price)}
-          </div>
-
-          <div class="actions">
-            ${status !== "preparing" ? `
-              <button class="start"
-                onclick="updateStatus('${safe(order.id)}','preparing')">
-                START PREPARING
-              </button>
-            ` : ""}
-
-            <button class="complete"
-              onclick="updateStatus('${safe(order.id)}','completed')">
-              COMPLETE
-            </button>
-          </div>
-        </section>
-      `;
-    }).join("");
-
-    document.getElementById("lastUpdate").textContent =
-      "Updated: " + new Date().toLocaleTimeString();
-
-  } catch (e) {
-    container.innerHTML =
-      '<div class="empty error">ERROR: ' + safe(e.message) + '</div>';
-  } finally {
-    busy = false;
-  }
-}
-
-async function updateStatus(id, status) {
-  const {error} = await supabase
-    .from("orders")
-    .update({status:status})
-    .eq("id",id);
-
-  if (error) {
-    alert("Update error: " + error.message);
-    return;
-  }
-
-  loadOrders();
-}
-
-supabase.auth.getSession().then(({data}) => {
-  if (data.session) showApp();
-});
-
-setInterval(() => {
-  if (!busy) {
-    supabase.auth.getSession().then(({data}) => {
-      if (data.session) loadOrders();
+      div.append(heading, table, status, total, date);
+      container.appendChild(div);
     });
+
+  } catch (error) {
+    message.textContent = 'ERROR: ' + error.message;
+    message.className = 'error';
   }
-}, 10000);
+}
+
+loadOrders();
+setInterval(loadOrders, 5000);
 </script>
 
 </body>
-</html> 
+</html>
