@@ -377,63 +377,72 @@ console.error(e);
 status.textContent="読み込みエラー: "+(e.message||String(e));
 }
 }
-
 async function submitOrder(){
-if(submitting)return;
-if(!validTable){
-alert("QRコードのテーブル番号を確認できません。正しいテーブルQRから開いてください。");
-return;
+  if(submitting)return;
+
+  if(!validTable){
+    alert("QRコードのテーブル番号を確認できません。");
+    return;
+  }
+
+  if(!cart.length){
+    alert("商品を選択してください");
+    return;
+  }
+
+  const button=document.getElementById("submitButton");
+  submitting=true;
+  button.disabled=true;
+  button.textContent="送信中...";
+
+  try{
+    const total=cart.reduce(
+      (sum,p)=>sum+p.unitPrice*p.qty,0
+    );
+
+    const items=cart.map(p=>({
+      menu_item_id:Number(p.id),
+      item_name:p.name,
+      quantity:p.qty,
+      price:p.unitPrice,
+      unit_price:p.unitPrice,
+      notes:[
+        ...(p.selected||[]).map(
+          x=>x.type+": "+x.name
+        ),
+        ...(p.spicyLevel?["辛さ: "+p.spicyLevel]:[])
+      ].join(" / ")||null
+    }));
+
+    const {data:orderId,error}=await db.rpc(
+      "submit_sahara_order",
+      {
+        p_table_number:tableNumber,
+        p_total_price:total,
+        p_items:items
+      }
+    );
+
+    if(error)throw error;
+
+    alert("ご注文ありがとうございます！ 注文番号: "+orderId);
+    cart=[];
+    renderCart();
+
+  }catch(e){
+    console.error("ORDER ERROR:",e);
+    alert(
+      "注文エラー: "+
+      (e.message||String(e))+
+      (e.code?"\nCode: "+e.code:"")
+    );
+  }finally{
+    submitting=false;
+    button.disabled=false;
+    button.textContent="注文を送信する";
+  }
 }
-if(!cart.length){
-alert("商品を選択してください");
-return;
-}
 
-const button=document.getElementById("submitButton");
-submitting=true;
-button.disabled=true;
-button.textContent="送信中...";
-
-try{
-const total=cart.reduce((sum,p)=>sum+p.unitPrice*p.qty,0);
-
-const {data:order,error}=await db.from("orders").insert({
-table_number:tableNumber,
-total_price:total,
-status:"pending"
-}).select("id").single();
-
-if(error)throw error;
-
-const items=cart.map(p=>({
-order_id:order.id,
-menu_item_id:Number(p.id),
-item_name:p.name,
-quantity:p.qty,
-price:p.unitPrice,
-unit_price:p.unitPrice,
-notes:[
-...(p.selected||[]).map(x=>x.type+": "+x.name),
-...(p.spicyLevel?["辛さ: "+p.spicyLevel]:[])
-].join(" / ")||null
-}));
-
-const {error:itemError}=await db.from("order_items").insert(items);
-if(itemError)throw itemError;
-
-alert("ご注文ありがとうございます！");
-cart=[];
-renderCart();
-
-}catch(e){
-console.error(e);
-alert("注文エラー: "+(e.message||String(e)));
-}finally{
-submitting=false;
-button.disabled=false;
-button.textContent="注文を送信する";
-}
-}
 
 document.getElementById("tableInfo").textContent=
 validTable?"テーブル "+tableNumber:"QRコードのテーブル番号を確認できません";
