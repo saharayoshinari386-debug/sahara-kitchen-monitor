@@ -73,6 +73,21 @@ function addText(parent, tag, text, className) {
   return el;
 }
 
+function formatNotes(value) {
+  const spiceNames = {
+    '1': '甘い',
+    '2': 'やや甘い',
+    '3': '普通',
+    '4': 'やや辛い',
+    '5': '辛い'
+  };
+
+  return String(value).replace(
+    /辛さ\s*[:：]\s*([1-5])/g,
+    (match, level) => '辛さ: ' + spiceNames[level]
+  );
+}
+
 async function updateOrder(id, newStatus, button) {
   button.disabled = true;
   button.textContent = 'Updating...';
@@ -130,9 +145,7 @@ async function loadOrders() {
       .select('order_id, item_name, quantity, price, notes')
       .in('order_id', orderIds);
 
-    if (itemError) {
-      throw new Error('ITEM DETAILS ERROR: ' + itemError.message);
-    }
+    if (itemError) throw itemError;
 
     orders.forEach(order => {
       const div = document.createElement('div');
@@ -169,32 +182,9 @@ async function loadOrders() {
               'Price: ¥' + item.price, 'item-detail');
           }
 
-        if (item.notes && String(item.notes).trim()) {
-  const spiceNames = {
-    '1': '甘い',
-    '2': 'やや甘い',
-    '3': '普通',
-    '4': 'やや辛い',
-    '5': '辛い'
-  };
-
-  let notes = String(item.notes);
-
-  notes = notes.replace(
-    /辛さ\s*[:：]\s*([1-5])/g,
-    (match, level) => '辛さ: ' + spiceNames[level]
-  );
-
-  addText(itemDiv, 'div',
-    'OPTIONS / NOTES:\n' + notes,
-    'notes');
-} else {
-  addText(itemDiv, 'div',
-    'No options / notes saved',
-    'item-detail');
-}
+          if (item.notes && String(item.notes).trim()) {
             addText(itemDiv, 'div',
-              'OPTIONS / NOTES:\n' + item.notes,
+              'OPTIONS / NOTES:\n' + formatNotes(item.notes),
               'notes');
           } else {
             addText(itemDiv, 'div',
