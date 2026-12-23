@@ -169,7 +169,30 @@ async function loadOrders() {
               'Price: ¥' + item.price, 'item-detail');
           }
 
-          if (item.notes && String(item.notes).trim()) {
+        if (item.notes && String(item.notes).trim()) {
+  const spiceNames = {
+    '1': '甘い',
+    '2': 'やや甘い',
+    '3': '普通',
+    '4': 'やや辛い',
+    '5': '辛い'
+  };
+
+  let notes = String(item.notes);
+
+  notes = notes.replace(
+    /辛さ\s*[:：]\s*([1-5])/g,
+    (match, level) => '辛さ: ' + spiceNames[level]
+  );
+
+  addText(itemDiv, 'div',
+    'OPTIONS / NOTES:\n' + notes,
+    'notes');
+} else {
+  addText(itemDiv, 'div',
+    'No options / notes saved',
+    'item-detail');
+}
             addText(itemDiv, 'div',
               'OPTIONS / NOTES:\n' + item.notes,
               'notes');
