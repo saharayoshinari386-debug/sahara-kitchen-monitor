@@ -184,8 +184,14 @@ async function loadOrders() {
 
           if (item.notes && String(item.notes).trim()) {
             addText(itemDiv, 'div',
-              'OPTIONS / NOTES:\n' + formatNotes(item.notes),
+              'OPTIONS / NOTES:\n' +             addText(itemDiv, 'div',
+              'OPTIONS / NOTES:\n' + item.notes,
               'notes');
+          } else {
+            addText(itemDiv, 'div',
+              'No options / notes saved',
+              'item-detail');
+          }
           } else {
             addText(itemDiv, 'div',
               'No options / notes saved',
