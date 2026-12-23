@@ -5,53 +5,121 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sahara Kitchen Monitor</title>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
-* { box-sizing:border-box; }
+* { box-sizing: border-box; }
+
 body {
-  margin:0; padding:18px; background:#171717;
-  color:white; font-family:Arial,sans-serif;
+  margin: 0;
+  padding: 18px;
+  background: #171717;
+  color: white;
+  font-family: Arial, sans-serif;
 }
-h1 { color:#ffbd35; font-size:25px; }
-#count { font-size:22px; margin:18px 0; }
+
+h1 {
+  color: #ffbd35;
+  font-size: 25px;
+}
+
+#count {
+  font-size: 22px;
+  margin: 18px 0;
+}
+
 button {
-  padding:12px 16px; border:0; border-radius:6px;
-  font-weight:bold; margin:5px 4px 5px 0; cursor:pointer;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 6px;
+  font-weight: bold;
+  margin: 5px 4px 5px 0;
+  cursor: pointer;
 }
-button:disabled { opacity:.5; }
-.refresh { background:#ffbd35; }
-.preparing { background:#f0a52b; color:#171717; }
-.completed { background:#36bd75; color:#111; }
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.refresh { background: #ffbd35; }
+.preparing { background: #f0a52b; color: #171717; }
+.completed { background: #36bd75; color: #111; }
+
 .order {
-  background:#292929; border:1px solid #555;
-  border-radius:10px; padding:15px; margin:15px 0;
+  background: #292929;
+  border: 1px solid #555;
+  border-radius: 10px;
+  padding: 15px;
+  margin: 15px 0;
 }
-.order h2 { color:#ffbd35; margin-top:0; }
-.status { font-weight:bold; }
+
+.order h2 {
+  color: #ffbd35;
+  margin-top: 0;
+}
+
+.status { font-weight: bold; }
+
 .items {
-  background:#202020; border-radius:8px;
-  padding:10px; margin:12px 0;
+  background: #202020;
+  border-radius: 8px;
+  padding: 10px;
+  margin: 12px 0;
 }
-.items h3 { color:#ffbd35; margin:0 0 10px; }
-.item { border-bottom:1px solid #444; padding:10px 0; }
-.item:last-child { border-bottom:0; }
-.item-name { font-weight:bold; font-size:18px; }
-.item-detail { color:#ccc; font-size:14px; margin-top:6px; }
+
+.items h3 {
+  color: #ffbd35;
+  margin: 0 0 10px;
+}
+
+.item {
+  border-bottom: 1px solid #444;
+  padding: 10px 0;
+}
+
+.item:last-child { border-bottom: 0; }
+
+.item-name {
+  font-weight: bold;
+  font-size: 18px;
+}
+
+.item-detail {
+  color: #ccc;
+  font-size: 14px;
+  margin-top: 6px;
+}
+
 .notes {
-  color:#ffdb80; background:#38301d;
-  padding:9px; border-radius:6px; margin-top:8px;
-  white-space:pre-wrap; font-size:16px;
+  color: #ffdb80;
+  background: #38301d;
+  padding: 9px;
+  border-radius: 6px;
+  margin-top: 8px;
+  white-space: pre-wrap;
+  font-size: 16px;
 }
-#message { color:#bbb; }
-.error { color:#ff7777; }
+
+#message { color: #bbb; }
+.error { color: #ff7777 !important; }
+.success { color: #70df9c !important; }
 </style>
 </head>
+
 <body>
 
 <h1>SAHARA KITCHEN MONITOR</h1>
+
 <div id="count">ACTIVE ORDERS: 0</div>
-<button class="refresh" onclick="loadOrders()">REFRESH</button>
+
+<button class="refresh" id="refreshBtn" onclick="loadOrders()">
+REFRESH
+</button>
+
 <p id="message">Connecting...</p>
+
 <div id="orders"></div>
 
 <script>
@@ -61,14 +129,18 @@ const SUPABASE_URL =
 const SUPABASE_KEY =
 'sb_publishable_vXv8Zm-uSMx8W1jceNKUDA_6rg0MxcY';
 
-const db = window.supabase.createClient(
-  SUPABASE_URL, SUPABASE_KEY
-);
+let db = null;
+let isLoading = false;
+let isUpdating = false;
 
 function addText(parent, tag, text, className) {
   const el = document.createElement(tag);
   el.textContent = text;
-  if (className) el.className = className;
+
+  if (className) {
+    el.className = className;
+  }
+
   parent.appendChild(el);
   return el;
 }
@@ -88,36 +160,67 @@ function formatNotes(value) {
   );
 }
 
+function showMessage(message, type) {
+  const el = document.getElementById('message');
+  el.textContent = message;
+  el.className = type || '';
+}
+
 async function updateOrder(id, newStatus, button) {
+  if (isUpdating) return;
+
+  isUpdating = true;
   button.disabled = true;
   button.textContent = 'Updating...';
 
-  const { error } = await db
-    .from('orders')
-    .update({ status: newStatus })
-    .eq('id', id);
+  try {
+    const { error } = await db
+      .from('orders')
+      .update({ status: newStatus })
+      .eq('id', id);
 
-  if (error) {
-    const msg = document.getElementById('message');
-    msg.textContent = 'UPDATE ERROR: ' + error.message;
-    msg.className = 'error';
+    if (error) {
+      throw error;
+    }
+
+    showMessage(
+      'Order #' + id + ' updated to ' +
+      newStatus.toUpperCase(),
+      'success'
+    );
+
+    await loadOrders(true);
+
+  } catch (error) {
+    showMessage(
+      'UPDATE ERROR: ' + error.message,
+      'error'
+    );
+
     button.disabled = false;
     button.textContent = newStatus.toUpperCase();
+
+  } finally {
+    isUpdating = false;
+  }
+}
+
+async function loadOrders(force = false) {
+  if (isLoading || (isUpdating && !force)) return;
+
+  if (!db) {
+    showMessage('ERROR: Supabase connection unavailable', 'error');
     return;
   }
 
-  document.getElementById('message').textContent =
-    'Order #' + id + ' updated successfully';
+  isLoading = true;
 
-  setTimeout(loadOrders, 500);
-}
-
-async function loadOrders() {
   const message = document.getElementById('message');
   const container = document.getElementById('orders');
+  const refreshBtn = document.getElementById('refreshBtn');
 
-  message.textContent = 'Loading orders...';
-  message.className = '';
+  refreshBtn.disabled = true;
+  showMessage('Loading orders...');
 
   try {
     const { data: orders, error: orderError } = await db
@@ -134,11 +237,11 @@ async function loadOrders() {
     container.innerHTML = '';
 
     if (!orders.length) {
-      message.textContent = 'No active orders. Waiting...';
+      showMessage('No active orders. Waiting...');
       return;
     }
 
-    const orderIds = orders.map(o => o.id);
+    const orderIds = orders.map(order => order.id);
 
     const { data: items, error: itemError } = await db
       .from('order_items')
@@ -151,85 +254,140 @@ async function loadOrders() {
       const div = document.createElement('div');
       div.className = 'order';
 
-      addText(div, 'h2',
-        'ORDER #' + (order.order_number || order.id));
+      addText(
+        div,
+        'h2',
+        'ORDER #' + (order.order_number || order.id)
+      );
 
       addText(div, 'p', 'TABLE: ' + order.table_number);
-      addText(div, 'p',
-        'STATUS: ' + String(order.status).toUpperCase(), 'status');
+
+      addText(
+        div,
+        'p',
+        'STATUS: ' + String(order.status).toUpperCase(),
+        'status'
+      );
+
       addText(div, 'p', 'TOTAL: ¥' + order.total_price);
 
       const itemBox = document.createElement('div');
       itemBox.className = 'items';
+
       addText(itemBox, 'h3', 'ORDER ITEMS');
 
       const orderItems = items.filter(
         item => String(item.order_id) === String(order.id)
       );
 
-      if (orderItems.length) {
+      if (orderItems.length > 0) {
         orderItems.forEach(item => {
           const itemDiv = document.createElement('div');
           itemDiv.className = 'item';
 
-          addText(itemDiv, 'div',
+          addText(
+            itemDiv,
+            'div',
             (item.item_name || 'Unnamed item') +
             ' × ' + (item.quantity || 1),
-            'item-name');
+            'item-name'
+          );
 
           if (item.price !== null && item.price !== undefined) {
-            addText(itemDiv, 'div',
-              'Price: ¥' + item.price, 'item-detail');
+            addText(
+              itemDiv,
+              'div',
+              'Price: ¥' + item.price,
+              'item-detail'
+            );
           }
 
           if (item.notes && String(item.notes).trim()) {
-            addText(itemDiv, 'div',
-              'OPTIONS / NOTES:\n' +             addText(itemDiv, 'div',
-              'OPTIONS / NOTES:\n' + item.notes,
-              '
+            addText(
+              itemDiv,
+              'div',
+              'OPTIONS / NOTES:\n' + formatNotes(item.notes),
+              'notes'
+            );
+          } else {
+            addText(
+              itemDiv,
+              'div',
+              'No options / notes saved',
+              'item-detail'
+            );
+          }
 
           itemBox.appendChild(itemDiv);
         });
       } else {
-        addText(itemBox, 'div',
-          'No item details found for this order.');
+        addText(
+          itemBox,
+          'div',
+          'No item details found for this order.'
+        );
       }
 
       div.appendChild(itemBox);
 
-      addText(div, 'small',
+      addText(
+        div,
+        'small',
         order.created_at
           ? new Date(order.created_at).toLocaleString()
-          : '');
+          : ''
+      );
 
       const preparingBtn = document.createElement('button');
       preparingBtn.className = 'preparing';
       preparingBtn.textContent = 'PREPARING';
-      preparingBtn.onclick = () =>
+
+      preparingBtn.onclick = () => {
         updateOrder(order.id, 'preparing', preparingBtn);
+      };
 
       const completedBtn = document.createElement('button');
       completedBtn.className = 'completed';
       completedBtn.textContent = 'COMPLETED';
-      completedBtn.onclick = () =>
+
+      completedBtn.onclick = () => {
         updateOrder(order.id, 'completed', completedBtn);
+      };
 
       div.appendChild(document.createElement('br'));
       div.appendChild(preparingBtn);
       div.appendChild(completedBtn);
+
       container.appendChild(div);
     });
 
-    message.textContent = 'Orders and options loaded successfully';
+    showMessage('Orders and options loaded successfully');
 
   } catch (error) {
-    message.textContent = 'ERROR: ' + error.message;
-    message.className = 'error';
+    showMessage('ERROR: ' + error.message, 'error');
+
+  } finally {
+    isLoading = false;
+    refreshBtn.disabled = false;
   }
 }
 
-loadOrders();
-setInterval(loadOrders, 5000);
+if (window.supabase && window.supabase.createClient) {
+  db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+  );
+
+  loadOrders();
+  setInterval(loadOrders, 5000);
+
+} else {
+  showMessage(
+    'ERROR: Supabase library failed to load. Refresh the page.',
+    'error'
+  );
+}
 </script>
+
 </body>
 </html>
