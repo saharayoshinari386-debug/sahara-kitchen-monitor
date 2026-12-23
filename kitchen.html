@@ -9,38 +9,44 @@
 <style>
 body {
   margin:0;
-  padding:20px;
+  padding:18px;
   background:#171717;
   color:white;
   font-family:Arial,sans-serif;
 }
-h1 { color:#ffbd35; }
-#count { font-size:22px; margin:20px 0; }
+h1 {color:#ffbd35;font-size:25px}
+#count {font-size:22px;margin:18px 0}
 button {
-  padding:12px 22px;
-  background:#ffbd35;
+  padding:12px 16px;
   border:0;
   border-radius:6px;
   font-weight:bold;
-  font-size:16px;
+  margin:5px 4px 5px 0;
 }
+.refresh {background:#ffbd35}
+.preparing {background:#f0a52b;color:#171717}
+.completed {background:#36bd75;color:#111}
 .order {
   background:#292929;
   border:1px solid #555;
   border-radius:10px;
-  padding:16px;
+  padding:15px;
   margin:15px 0;
 }
-.order h2 { color:#ffbd35; }
-.error { color:#ff7777; }
-small { color:#bbb; }
+.order h2 {color:#ffbd35}
+.status {font-weight:bold}
+#message {color:#bbb}
+.error {color:#ff7777}
 </style>
 </head>
 <body>
 
 <h1>SAHARA KITCHEN MONITOR</h1>
+
 <div id="count">ACTIVE ORDERS: 0</div>
-<button onclick="loadOrders()">REFRESH</button>
+
+<button class="refresh" onclick="loadOrders()">REFRESH</button>
+
 <p id="message">Connecting...</p>
 <div id="orders"></div>
 
@@ -56,11 +62,36 @@ const db = window.supabase.createClient(
   SUPABASE_KEY
 );
 
+async function updateOrder(id, newStatus, button) {
+  button.disabled = true;
+  button.textContent = 'Updating...';
+
+  const { error } = await db
+    .from('orders')
+    .update({ status: newStatus })
+    .eq('id', id);
+
+  if (error) {
+    document.getElementById('message').textContent =
+      'UPDATE ERROR: ' + error.message;
+    document.getElementById('message').className = 'error';
+    button.disabled = false;
+    button.textContent = newStatus.toUpperCase();
+    return;
+  }
+
+  document.getElementById('message').textContent =
+    'Order #' + id + ' updated successfully';
+
+  setTimeout(loadOrders, 500);
+}
+
 async function loadOrders() {
   const message = document.getElementById('message');
   const container = document.getElementById('orders');
 
   message.textContent = 'Loading orders...';
+  message.className = '';
 
   try {
     const { data, error } = await db
@@ -95,7 +126,8 @@ async function loadOrders() {
       table.textContent = 'TABLE: ' + order.table_number;
 
       const status = document.createElement('p');
-      status.textContent = 'STATUS: ' + order.status;
+      status.className = 'status';
+      status.textContent = 'STATUS: ' + order.status.toUpperCase();
 
       const total = document.createElement('p');
       total.textContent = 'TOTAL: ¥' + order.total_price;
@@ -105,7 +137,24 @@ async function loadOrders() {
         ? new Date(order.created_at).toLocaleString()
         : '';
 
-      div.append(heading, table, status, total, date);
+      const preparingBtn = document.createElement('button');
+      preparingBtn.className = 'preparing';
+      preparingBtn.textContent = 'PREPARING';
+      preparingBtn.onclick = () =>
+        updateOrder(order.id, 'preparing', preparingBtn);
+
+      const completedBtn = document.createElement('button');
+      completedBtn.className = 'completed';
+      completedBtn.textContent = 'COMPLETED';
+      completedBtn.onclick = () =>
+        updateOrder(order.id, 'completed', completedBtn);
+
+      div.append(
+        heading, table, status, total, date,
+        document.createElement('br'),
+        preparingBtn, completedBtn
+      );
+
       container.appendChild(div);
     });
 
